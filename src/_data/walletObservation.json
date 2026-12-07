@@ -1,8 +1,8 @@
 {
-  "date": "2026-12-06",
-  "observedAt": "2026-12-06T22:23:22.900Z",
-  "blockNumber": 67027135,
-  "blockHash": "0x69e74800c6ab80e5ec40dc9a8a3299fab19808c8d7f09ba874155e940e16b278",
+  "date": "2026-12-07",
+  "observedAt": "2026-12-07T08:25:29.085Z",
+  "blockNumber": 67207766,
+  "blockHash": "0xe8885f0a4a1a01e6a61260e6e15c89d78744f5ae6a9be2756a876e02121f3c33",
   "source": "Base RPC",
   "rawBalances": {
     "drb": "864116726059129500549832342",
@@ -14,9 +14,9 @@
   "weth": 161.48138097323258,
   "usdc": 88826.013903,
   "eth": 16.047018487071846,
-  "drbPrice": 0.00007202,
-  "ethPrice": 1436.92,
-  "usd": 406153.81,
+  "drbPrice": 0.00007384,
+  "ethPrice": 1495.81,
+  "usd": 418181.15,
   "version": 1,
   "chainId": 8453,
   "walletAddress": "0xb1058c959987e3513600eb5b4fd82aeee2a0e4f9"
