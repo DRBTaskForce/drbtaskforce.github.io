@@ -48,6 +48,5 @@ jobs:
           fi
           git diff --staged --quiet && echo "No changes to creators data." || (
             git commit -m "chore: update creators data $(date -u +%Y-%m-%d)" &&
-            git pull --rebase origin main &&
-            git push
+            sh scripts/publish-data-commit.sh
           )

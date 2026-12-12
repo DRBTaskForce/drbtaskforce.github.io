@@ -1,0 +1,53 @@
+name: Check published site and data
+
+on:
+  schedule:
+    - cron: '39 2,7,12,17,22 * * *'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Deploy to GitHub Pages"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      wallet_overdue: ${{ steps.health.outputs.wallet_overdue }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check public routes, displayed dates and source freshness
+        id: health
+        run: node scripts/check-published-health.cjs
+
+  recover-wallet:
+    needs: verify
+    if: >-
+      ${{ !cancelled() && github.event_name == 'schedule' && github.run_attempt == '1' &&
+          needs.verify.result == 'failure' && needs.verify.outputs.wallet_overdue == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: published-wallet-recovery
+      cancel-in-progress: false
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Retry eligible failed scheduled wallet run once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/recover-wallet-run.cjs

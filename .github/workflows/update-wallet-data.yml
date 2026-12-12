@@ -29,12 +29,16 @@ jobs:
 
       - name: Fetch wallet data
         id: fetch_wallet
-        run: node scripts/fetch-wallet-data.mjs --incremental
+        run: node scripts/fetch-wallet-data.mjs --incremental --wallet-only
+
+      - name: Refresh finalized WETH receipts
+        if: ${{ !cancelled() && steps.fetch_wallet.outcome != 'skipped' }}
+        run: node scripts/fetch-wallet-data.mjs --receipts-only
 
       - name: Commit and push if changed
         # Publish an independently valid receipt update even if other history fails.
         # The failed collector still leaves this workflow failed.
-        if: ${{ always() && steps.fetch_wallet.outcome != 'skipped' }}
+        if: ${{ !cancelled() && steps.fetch_wallet.outcome != 'skipped' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -45,8 +49,11 @@ jobs:
           if [ -f src/_data/wethReceipts.json ]; then
             git add src/_data/wethReceipts.json
           fi
+          review=data/weth-receipt-review.json
+          if [ -f "$review" ] || git ls-files --error-unmatch "$review" >/dev/null 2>&1; then
+            git add -A -- "$review"
+          fi
           git diff --staged --quiet && echo "No changes to wallet data." || (
             git commit -m "chore: update wallet data $(date -u +%Y-%m-%d)" &&
-            git pull --rebase origin main &&
-            git push
+            sh scripts/publish-data-commit.sh
           )
