@@ -1,4 +1,10 @@
 module.exports = function(eleventyConfig) {
+  eleventyConfig.addFilter("unixSeconds", value => {
+    const time = Date.parse(value);
+    return Number.isFinite(time) ? Math.floor(time / 1000) : null;
+  });
+  eleventyConfig.addFilter("jsonScript", value => JSON.stringify(value ?? null)
+    .replace(/[<>&\u2028\u2029]/g, character => '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0')));
   // Copy static assets
   eleventyConfig.addPassthroughCopy("src/assets");
   
@@ -11,6 +17,11 @@ module.exports = function(eleventyConfig) {
   
   // Watch Tailwind source only — main.css is generated output, watching it causes an infinite loop
   eleventyConfig.addWatchTarget("src/assets/css/tailwind.css");
+
+  const { assess } = require("./src/assets/js/data-freshness.js");
+  eleventyConfig.addFilter("snapshotFreshness", (record, generatedAt) =>
+    assess(record.schedule, record.observedAt, Date.parse(generatedAt))
+  );
 
   // Format a large DRB float string (e.g. "4321370731.97") as "4.32B"
   eleventyConfig.addFilter("formatDrb", (value) => {
