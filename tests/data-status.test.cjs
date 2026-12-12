@@ -17,6 +17,36 @@ test('build time never changes the saved observations or their source fingerprin
   assert.equal(a.sources.rankings.observedAt, require('../src/_data/creators.json').lastUpdatedDaily);
 });
 
+test('home and wallet render receipt freshness as of manifest generation before JavaScript runs', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'drb-receipt-freshness-'));
+  try {
+    fs.cpSync(path.join(root, 'src'), path.join(dir, 'src'), {recursive: true});
+    fs.cpSync(path.join(root, 'scripts'), path.join(dir, 'scripts'), {recursive: true});
+    fs.copyFileSync(path.join(root, '.eleventy.js'), path.join(dir, '.eleventy.js'));
+    const bin = path.join(path.dirname(require.resolve('@11ty/eleventy/package.json')), 'cmd.js');
+    const observedAt = '2026-02-06T10:17:00Z';
+    for (const [generatedAt, state, message] of [
+      ['2026-02-06T11:00:00Z', 'scheduled', 'Within the scheduled wallet refresh window.'],
+      ['2026-03-06T11:00:00Z', 'overdue', 'Update overdue. Last saved data is shown.'],
+      ['2026-02-06T09:00:00Z', 'unknown', 'Refresh status unavailable. Check the saved date.'],
+    ]) {
+      const manifest = status(root, generatedAt);
+      manifest.sources.receipts.observedAt = observedAt;
+      fs.writeFileSync(path.join(dir, 'src/_data/dataStatus.js'), 'module.exports = ' + JSON.stringify(manifest));
+      execFileSync(process.execPath, [bin, '--quiet'], {cwd: dir, stdio: 'pipe'});
+      for (const page of ['index.html', 'wallet/index.html']) {
+        const html = fs.readFileSync(path.join(dir, '_site', page), 'utf8');
+        const receipt = html.match(/data-snapshot-source="receipts"[^>]*><span([^>]*)>([^<]*)<\/span>/);
+        assert.ok(receipt, page);
+        assert.equal(receipt[2], message, page);
+        assert.ok(receipt[1].includes(`data-freshness-state="${state}"`), page);
+      }
+    }
+  } finally {
+    fs.rmSync(dir, {recursive: true, force: true});
+  }
+});
+
 test('offline output check rejects mismatched pages, manifests and changed saved data', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'drb-data-status-'));
   try {

@@ -21,7 +21,7 @@ module.exports = function dataStatus(root, generatedAt = new Date().toISOString(
     version: 1, generatedAt,
     sources: {
       balances: source(balancesFile, latest.observedAt || latest.date, 'wallet'),
-      receipts: source(receiptFile || 'wallet.json', summary.receiptsObservedAt, 'wallet'),
+      receipts: source(receiptFile || 'wallet.json', summary.receiptsObservedAt, 'receipts'),
       history: source('wallet.json', wallet.lastUpdated, 'wallet'),
       rankings: source('creators.json', creators.lastUpdatedDaily, 'rankings'),
       posts: source('movement.json', movement.lastUpdated, 'posts'),

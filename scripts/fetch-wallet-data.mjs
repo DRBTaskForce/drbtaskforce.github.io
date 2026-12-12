@@ -19,6 +19,8 @@ import { writeFileSync, readFileSync, existsSync, renameSync, unlinkSync } from 
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import recordWethReceipts from './weth-receipts.cjs';
+import fetchWethReceiptsRpc from './weth-receipts-rpc.cjs';
+import freshness from '../src/assets/js/data-freshness.js';
 import fetchWethHistoryV2 from './weth-history-v2.cjs';
 import walletObservation from './wallet-observation.cjs';
 
@@ -37,6 +39,7 @@ const BLOCKSCOUT_API = "https://base.blockscout.com/api";
 const OUTPUT_PATH    = join(__dirname, "../src/_data/wallet.json");
 const OBSERVATION_PATH = join(__dirname, '../src/_data/walletObservation.json');
 const RECEIPTS_PATH = join(__dirname, '../src/_data/wethReceipts.json');
+const RECEIPT_REVIEW_PATH = join(__dirname, '../data/weth-receipt-review.json');
 const INDEXER_PENDING_MESSAGE = "Some internal transactions within this block range have not yet been processed";
 
 class IndexerPendingError extends Error {}
@@ -214,9 +217,9 @@ async function fetchAllEthTxs(action, fromBlock = 0) {
 
 let rpcRequestId = 0;
 
-async function baseRpc(method, params) {
+async function baseRpc(method, params, endpoint = BASE_RPC) {
   const id = ++rpcRequestId;
-  const response = await fetchWithRetry(BASE_RPC, {
+  const response = await fetchWithRetry(endpoint, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
   });
@@ -569,7 +572,7 @@ function writeSnapshot(output, destination = OUTPUT_PATH) {
 // history to recover skipped intervals. Rounded chart balances cannot repair it.
 // ---------------------------------------------------------------------------
 
-async function collect(incremental, existing, currentSnapshot) {
+async function collect(incremental, existing, currentSnapshot, separateReceipts) {
   const previous = incremental ? existing?.ledger : null;
   if (previous) validateLedger(previous);
   if (incremental && !previous) console.log("No exact ledger — rebuilding full transfer history and retaining historical prices.");
@@ -585,8 +588,22 @@ async function collect(incremental, existing, currentSnapshot) {
   // reconciliation instead of disappearing behind a successful newer run.
   const wethStart = 0;
   const observedWeth = await fetchWethHistoryV2(blockscoutFetch, wethStart, currentSnapshot.blockNumber);
-  const receipts = recordWethReceipts(savedReceipts, observedWeth, currentSnapshot, existing || {}, wethStart);
-  writeSnapshot(receipts, RECEIPTS_PATH);
+  let receipts;
+  try {
+    receipts = recordWethReceipts(savedReceipts, observedWeth, currentSnapshot, existing || {}, wethStart);
+    if (separateReceipts && savedReceipts && observedWeth.some(tx =>
+      Number(tx.blockNumber) > savedReceipts.checkpointBlock && Number(tx.blockNumber) <= savedReceipts.queriedThroughBlock)) {
+      throw new Error('Indexed WETH event appeared inside a previously checked interval');
+    }
+  } catch (error) {
+    // Carry contradictory evidence between CLI processes and scheduled runs.
+    // Only a canonical replay of the disputed prefix can clear this marker.
+    if (savedReceipts && !existsSync(RECEIPT_REVIEW_PATH)) {
+      writeSnapshot({checkpointBlock: savedReceipts.checkpointBlock, reason: error.message}, RECEIPT_REVIEW_PATH);
+    }
+    throw error;
+  }
+  if (!separateReceipts || !savedReceipts) writeSnapshot(receipts, RECEIPTS_PATH);
   // Receipt validation has already rejected ambiguous or conflicting identities.
   // Share its duplicate policy with the older all-asset ledger.
   const seenWeth = new Set();
@@ -692,7 +709,7 @@ function recordObservedBalances(existing, currentSnapshot) {
   };
 }
 
-async function refreshWallet(incremental) {
+async function refreshWallet(incremental, separateReceipts = false) {
   const existing = existsSync(OUTPUT_PATH) ? JSON.parse(readFileSync(OUTPUT_PATH, "utf8")) : null;
   if (existing?.walletAddress && existing.walletAddress.toLowerCase() !== WALLET_ADDRESS) throw new Error("Existing snapshot belongs to another wallet");
   const currentSnapshot = await fetchCurrentSnapshot();
@@ -702,7 +719,7 @@ async function refreshWallet(incremental) {
   let output;
   try {
     output = {
-      ...await collect(incremental, existing, currentSnapshot), currentSnapshot,
+      ...await collect(incremental, existing, currentSnapshot, separateReceipts), currentSnapshot,
       historyStatus: { state: "updated", checkedAt: new Date().toISOString() },
     };
   } catch (error) {
@@ -726,15 +743,46 @@ async function refreshWallet(incremental) {
   console.log(`Written current balances; history ${output.historyStatus.state}; ${output.walletValueAllTime.length} valuation days in ${OUTPUT_PATH}`);
 }
 
-async function main() { return refreshWallet(false); }
-async function mainIncremental() { return refreshWallet(true); }
+async function refreshReceipts() {
+  const previous = JSON.parse(readFileSync(RECEIPTS_PATH, 'utf8'));
+  const rpc = (method, params) => baseRpc(method, params, 'https://base-rpc.publicnode.com');
+  const block = await rpc('eth_getBlockByNumber', ['finalized', false]);
+  const blockNumber = validateBlock(block);
+  const observedAt = new Date(Number(rpcInteger(block.timestamp, 'block timestamp')) * 1000).toISOString();
+  const age = Date.now() - Date.parse(observedAt);
+  if (age < 0 || age > freshness.grace) {
+    throw new Error('Finalized WETH receipt observation is stale or in the future; saved receipts retained');
+  }
+  const reviewPrefix = existsSync(RECEIPT_REVIEW_PATH);
+  const receiptSnapshot = await fetchWethReceiptsRpc(rpc, previous, {
+    blockNumber, blockHash: block.hash, observedAt,
+  }, {reviewPrefix});
+  writeSnapshot(receiptSnapshot, RECEIPTS_PATH);
+  if (reviewPrefix) unlinkSync(RECEIPT_REVIEW_PATH);
+  console.log(`WETH receipts through finalized Base block ${blockNumber} (${observedAt}): ${receiptSnapshot.total} WETH, ${receiptSnapshot.count} incoming transfers.`);
+}
+
+async function main(separateReceipts) { return refreshWallet(false, separateReceipts); }
+async function mainIncremental(separateReceipts) { return refreshWallet(true, separateReceipts); }
 
 // ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
 
-const incremental = process.argv.includes("--incremental");
-(incremental ? mainIncremental : main)().catch((err) => {
-  console.error(err);
-  process.exit(1);
+async function run(args) {
+  const incremental = args.includes("--incremental");
+  if (args.includes('--receipts-only')) return refreshReceipts();
+  const collectWallet = incremental ? mainIncremental : main;
+  if (args.includes('--wallet-only')) return collectWallet(true);
+  // Run both independent collectors for manual invocations as well. Bootstrap
+  // a missing receipts file only from a validated full indexed history.
+  const outcomes = [];
+  try { await collectWallet(true); } catch (error) { outcomes.push(error); }
+  try { await refreshReceipts(); } catch (error) { outcomes.push(error); }
+  if (outcomes.length) throw new AggregateError(outcomes, 'Wallet collection incomplete');
+}
+
+run(process.argv.slice(2)).catch(error => {
+  console.error(error);
+  process.exitCode = 1;
 });

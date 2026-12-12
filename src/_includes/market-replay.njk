@@ -1,0 +1,115 @@
+<section id="market-replay" hidden aria-labelledby="replay-title">
+  <header class="replay-heading">
+    <div><h2 id="replay-title">Market replay<span>.</span></h2>
+      <p data-r="range"></p></div>
+    <button type="button" data-r="latest" hidden>Replay latest saved post</button>
+    <button type="button" data-r="live" hidden>Return to live</button>
+  </header>
+
+  <div class="replay-transport" data-r="transport" hidden>
+    <div class="replay-tools">
+      <button type="button" class="replay-play" data-r="play">Play</button>
+      <label>Speed <select data-r="speed">
+        <option value="1">1×</option><option value="5">5×</option><option value="10">10×</option><option value="30">30×</option>
+      </select></label>
+      <time data-r="clock"></time>
+    </div>
+    <label class="visually-hidden" for="replay-scrubber">Replay time in UTC</label>
+    <input id="replay-scrubber" data-r="scrub" type="range" min="0" max="1" step="1">
+    <div class="replay-share"><button type="button" data-r="share">Share moment</button>
+      <span data-r="notice" role="status"></span>
+      <label data-r="manual" hidden>Copy this link <input type="text" readonly data-r="url"></label>
+    </div>
+  </div>
+
+  <div class="replay-density">
+    <div class="replay-density-heading"><h3>Saved X posts</h3><span data-r="count"></span></div>
+    <p id="replay-density-key" class="replay-density-key">
+      <span>Bar height shows post count.</span>
+      <span class="replay-key-up">↑ Price up</span>
+      <span class="replay-key-down">↓ Price down</span>
+      <span class="replay-key-neutral">– Flat or unavailable</span>
+    </p>
+    <div class="replay-bins" data-r="bins" role="group" aria-label="Post activity across the chart window" aria-describedby="replay-density-key"></div>
+    <div class="replay-bounds" aria-hidden="true"><span data-r="first"></span><span data-r="last"></span></div>
+  </div>
+  <p class="replay-message" data-r="empty"></p>
+  <article class="replay-post" data-r="popup" aria-label="Post at the replay cursor" hidden>
+    <div class="replay-post-meta"><strong data-r="author"></strong><time data-r="posted"></time>
+      <button type="button" data-r="burst" hidden></button></div>
+    <p data-r="text"></p><a data-r="source" target="_blank" rel="noopener noreferrer">Read on X ↗</a>
+  </article>
+
+  <details class="replay-browse" data-r="browse">
+    <summary>Browse posts <span data-r="browse-count"></span></summary>
+    <div class="replay-browse-tools">
+      <span data-r="scope"></span><button type="button" data-r="show-all" hidden>Show whole window</button>
+      <label>Sort <select data-r="order"><option value="chronological">Chronological</option><option value="reactions">Most reactions</option></select></label>
+    </div>
+    <ol data-r="list" tabindex="-1" aria-label="Posts in the selected time range"></ol>
+    <div class="replay-paging" data-r="paging" hidden>
+      <button type="button" data-r="prev">Previous</button><span data-r="page"></span><button type="button" data-r="next">Next</button>
+    </div>
+  </details>
+  <p class="replay-market-coverage" data-r="coverage" hidden></p>
+</section>
+<style>
+  #market-replay { margin-top:clamp(22px,3vw,38px); padding:clamp(16px,2.5vw,30px); border:1px solid var(--line); border-radius:5px; background:#fff; color:var(--ink); }
+  #market-replay [hidden] { display:none!important; }
+  #market-replay .replay-heading,.replay-density-heading,.replay-tools,.replay-share,.replay-browse-tools,.replay-paging,.replay-post-meta { display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px; }
+  #market-replay .replay-heading,.replay-density-heading { justify-content:space-between; }
+  #market-replay h2 { font:500 clamp(26px,3vw,38px)/1.1 var(--sans); letter-spacing:-.05em; margin:0; }
+  #market-replay h2 span { color:var(--muted); }
+  #market-replay h3 { font:600 14px/1.4 var(--sans); letter-spacing:0; }
+  #market-replay .replay-heading p,.replay-bounds,.replay-post-meta time,.replay-density-heading span,.replay-paging span,#market-replay [data-r="clock"] { font:11px/1.55 var(--mono); color:var(--muted); }
+  #market-replay .replay-heading p { margin-top:5px; }
+  #market-replay button,#market-replay select,#market-replay summary { cursor:pointer; }
+  #market-replay button,#market-replay select { font:500 13px/1.3 var(--sans); color:var(--ink); min-height:36px; padding:6px 10px; background:#fff; border:1px solid var(--line); border-radius:3px; }
+  #market-replay button:enabled:hover,#market-replay select:hover { background:var(--surface); }
+  #market-replay :is(button,select,input,summary,a):focus-visible { outline:3px solid var(--focus); outline-offset:2px; }
+  #market-replay button:disabled { cursor:default; }
+  #market-replay .replay-transport { border-block:1px solid var(--line); padding-block:14px; margin-top:17px; }
+  #market-replay { --replay-control:#526772; }
+  #market-replay[data-direction="up"] { --replay-control:var(--up); }
+  #market-replay[data-direction="down"] { --replay-control:var(--down); }
+  #market-replay .replay-play,#market-replay .replay-play:enabled:hover { min-width:65px; color:#fff; background:var(--replay-control); border-color:var(--replay-control); }
+  #market-replay .replay-tools label,#market-replay .replay-browse-tools label,.replay-browse-tools span,.replay-share,#market-replay .replay-market-coverage { font:12px/1.6 var(--sans); color:var(--muted); }
+  #market-replay [data-r="clock"] { margin-left:auto; font-variant-numeric:tabular-nums; }
+  #market-replay input[type=range] { width:100%; accent-color:var(--replay-control); height:36px; cursor:pointer; }
+  #market-replay .replay-share button,#market-replay .replay-post-meta button,#market-replay [data-r="show-all"] { border:0; padding:2px 0; min-height:28px; background:transparent; text-decoration:underline; text-underline-offset:3px; }
+  #market-replay .replay-share input { width:min(230px,100%); }
+  #market-replay .replay-density { margin-top:18px; }
+  #market-replay .replay-density-key { display:flex; flex-wrap:wrap; gap:2px 12px; margin:2px 0; font:12px/1.5 var(--sans); color:var(--muted); }
+  #market-replay .replay-key-up { color:var(--up); }
+  #market-replay .replay-key-down { color:var(--down); }
+  #market-replay .replay-key-neutral { color:#526772; }
+  #market-replay .replay-bins { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:2px; align-items:end; margin-top:6px; }
+  #market-replay .replay-bin { height:32px; min-height:32px; padding:0; border:0; background:transparent; display:flex; align-items:flex-end; }
+  #market-replay .replay-bin::after { content:''; width:100%; height:var(--bar,2px); background:var(--bin-color,#83949b); border-radius:2px 2px 0 0; }
+  #market-replay .replay-bin:disabled { opacity:1; }
+  #market-replay .replay-bin[data-direction="up"] { --bin-color:var(--candle-up); }
+  #market-replay .replay-bin[data-direction="down"] { --bin-color:var(--candle-down); }
+  #market-replay .replay-bin:disabled[data-direction="unknown"] { --bin-color:var(--line); }
+  #market-replay .replay-bounds { display:flex; justify-content:space-between; margin-top:5px; }
+  #market-replay .replay-message,#market-replay .replay-market-coverage { margin-top:12px; font:13px/1.5 var(--sans); color:var(--muted); }
+  #market-replay .replay-post { margin-block:14px; padding:14px 16px; border-left:3px solid var(--replay-control); background:var(--surface); }
+  #market-replay .replay-post-meta strong { font:600 14px/1.4 var(--sans); }
+  #market-replay .replay-post p { margin:8px 0; font:15px/1.5 var(--sans); white-space:pre-line; overflow-wrap:anywhere; }
+  #market-replay .replay-post a { font:500 12px var(--sans); text-decoration:underline; text-underline-offset:3px; }
+  #market-replay .replay-browse { border-top:1px solid var(--line); margin-top:15px; }
+  #market-replay summary { padding:10px 0; font:500 14px/1.45 var(--sans); }
+  #market-replay .replay-browse-tools { padding-block:4px 12px; }
+  #market-replay .replay-browse-tools label { margin-left:auto; }
+  #market-replay ol { margin:0; padding:0; list-style:none; }
+  #market-replay li { border-block-start:1px solid var(--line); }
+  #market-replay .replay-row { width:100%; display:grid; gap:3px 12px; grid-template-columns:minmax(0,1fr) auto; text-align:left; border:0; padding:9px 5px; }
+  #market-replay .replay-row span { font:11px/1.5 var(--mono); color:var(--muted); }
+  #market-replay .replay-row strong { grid-column:1/-1; font:500 14px/1.5 var(--sans); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #market-replay .replay-paging { justify-content:space-between; margin-top:10px; }
+  @media(max-width:520px) {
+    #market-replay { padding:15px 12px; }
+    #market-replay .replay-heading { align-items:flex-start; }
+    #market-replay .replay-tools { gap:6px 8px; }
+    #market-replay [data-r="clock"] { font-size:10px; }
+  }
+</style>

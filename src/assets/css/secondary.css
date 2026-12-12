@@ -39,6 +39,8 @@
 .secondary .token-downloads a { padding-bottom:22px; }
 .secondary .site-footer { background:var(--bg); }
 .secondary .leader-bar { transform-origin:left center; }
+.secondary .button.fraction-buy { color:#f5ff00; background:var(--ink); border-color:var(--ink); text-align:center; max-width:100%; min-height:48px; }
+.secondary .button.fraction-buy:hover { color:#f5ff00; background:#303437; border-color:#303437; }
 @media (hover:hover) and (pointer:fine) {
   .secondary .button:not(:disabled):hover { transform:translateY(-3px); box-shadow:0 6px 12px #1b1d1f1a; }
   .secondary .text-link:hover, .secondary .brand:hover, .secondary .token-downloads a:hover { transform:translateY(-2px); }
@@ -56,6 +58,7 @@
   .secondary .section { padding-block:56px; }
   .secondary .wallet-total { padding:24px; }
   .secondary .button { font-size:13px; }
+  .secondary .fraction-buy { width:100%; font-size:15px; }
 }
 .motion-off .secondary a, .motion-off .secondary button { transform:none!important; }
 @media (prefers-reduced-motion:reduce) { .secondary a, .secondary button { transform:none!important; } }

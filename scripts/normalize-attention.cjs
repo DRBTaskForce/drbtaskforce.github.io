@@ -4,6 +4,40 @@ module.exports = function normalizeAttention(snapshot = {}) {
   const stamp = typeof snapshot.lastUpdatedDaily === 'string' ? Date.parse(snapshot.lastUpdatedDaily) : NaN;
   const asOf = Number.isFinite(stamp) ? new Date(stamp).toISOString() : null;
   const today = asOf ? asOf.slice(0, 10) : null;
+  const observedViewGains = snapshot.metric === 'observed-view-gains-v1';
+  const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+  const addCounts = (a, b) => count(a) === null || count(b) === null ? null : count(a + b);
+  const windows = [['daily', 1], ['weekly', 7], ['monthly', 30]];
+  const result = {
+    asOf,
+    observedViewGains,
+    collection: snapshot.collection?.version === 'expanded-search-v1' ? snapshot.collection : null,
+    sourceUpdated: {
+      daily: snapshot.lastUpdatedDaily || null,
+      weekly: snapshot.lastUpdatedWeekly || null,
+      monthly: snapshot.lastUpdatedMonthly || null,
+    },
+    periods: {},
+  };
+
+  if (observedViewGains) {
+    // A comparison can only be counted using the two observation timestamps.
+    // Keep the collector's independent window totals and distinct post counts.
+    for (const [period, days] of windows) {
+      const coverage = snapshot.periods?.[period];
+      result.periods[period] = coverage ? {
+        ...coverage,
+        totalPosts: count(coverage.totalPosts),
+        totalAuthors: count(coverage.totalAuthors),
+        totalImpressions: count(coverage.totalImpressions),
+      } : { expectedDays: days, coveredDays: 0, complete: false, available: false };
+      const rows = asOf && coverage?.available && Array.isArray(snapshot[period]) ? snapshot[period] : [];
+      result[period] = (period === 'daily' ? rows.slice(0, 15) : rows)
+        .map(row => ({...row, posts: count(row.posts)}));
+    }
+    return result;
+  }
+
   const history = snapshot.dailyHistory || {};
   const hasDailyHistory = today !== null && Array.isArray(history[today]);
   const avatars = new Map();
@@ -35,7 +69,7 @@ module.exports = function normalizeAttention(snapshot = {}) {
         const author = authors.get(key);
         author.impressions += entry.impressions;
         author.reactions += entry.reactions;
-        author.posts += entry.posts;
+        author.posts = addCounts(author.posts, entry.posts);
         if (entry.avatar) author.avatar = entry.avatar;
       }
     }
@@ -51,18 +85,7 @@ module.exports = function normalizeAttention(snapshot = {}) {
     };
   }
 
-  const result = {
-    asOf,
-    collection: snapshot.collection?.version === 'expanded-search-v1' ? snapshot.collection : null,
-    sourceUpdated: {
-      daily: snapshot.lastUpdatedDaily || null,
-      weekly: snapshot.lastUpdatedWeekly || null,
-      monthly: snapshot.lastUpdatedMonthly || null,
-    },
-    periods: {},
-  };
-
-  for (const [period, days] of [['daily', 1], ['weekly', 7], ['monthly', 30]]) {
+  for (const [period, days] of windows) {
     const dates = datesInWindow(days);
     const coveredDates = dates.filter(date => Array.isArray(history[date]));
     const missingDates = dates.filter(date => !Array.isArray(history[date]));
@@ -80,7 +103,8 @@ module.exports = function normalizeAttention(snapshot = {}) {
       available,
       source: available ? 'daily-history' : null,
       reason: available ? null : (today ? 'missing-daily-history' : 'missing-daily-date'),
-      totalImpressions: total,
+      totalImpressions: count(total),
+      totalPosts: available ? rows.reduce((sum, row) => addCounts(sum, row.posts), 0) : null,
       totalAuthors: available ? rows.length : null,
     };
   }
@@ -90,7 +114,7 @@ module.exports = function normalizeAttention(snapshot = {}) {
   // Older history cannot make either longer period comparable to that list.
   if (today && !hasDailyHistory && Array.isArray(snapshot.daily)) {
     result.daily = snapshot.daily.slice(0, 15).map(row => ({
-      ...row, avatar: row.avatar || avatars.get(row.author.toLowerCase()) || '',
+      ...row, posts: count(row.posts), avatar: row.avatar || avatars.get(row.author.toLowerCase()) || '',
     }));
     Object.assign(result.periods.daily, {
       available: true, source: 'saved-daily', reason: null,

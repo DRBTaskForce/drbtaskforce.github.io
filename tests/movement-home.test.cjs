@@ -26,6 +26,8 @@ const movementRows = html => [...html.slice(html.indexOf('id="lb-period-daily"')
 
 test('home and Movement advance together from saved creator data, without changing other home sections', () => {
   const first = render({ lastUpdatedDaily: '2026-02-01T23:59:00Z', dailyHistory: { '2026-02-01': [row('Sixth', 1), row('Fifth', 25), row('Third', 750), row('First', 3000), row('Fourth', 100), row('Second', 1500)] } });
+  const week = first.movement.split('id="lb-period-weekly"')[1].split('</section>')[0];
+  assert.match(week, /Partial history · 1 of 7 days recorded/);
   const expected = [['First', 3000], ['Second', 1500], ['Third', 750], ['Fourth', 100], ['Fifth', 25]];
   assert.deepEqual(rows(first.home), expected);
   assert.deepEqual(movementRows(first.movement).slice(0, 5), expected);
@@ -59,4 +61,71 @@ test('saved-list fallback preserves counts and handles zero totals and escaped a
   assert.deepEqual(rows(result.home), [['Zero', 0], ['A&amp;B', 0]]);
   assert.match(panel(result.home), /--bar:0%/);
   assert.doesNotMatch(panel(result.home), /NaN|Infinity|>\s*@A&B</);
+});
+
+test('both pages show observed view gains and distinct contributing posts in each window', () => {
+  const coverage = (expectedDays, coveredDays, totalImpressions, totalAuthors, totalPosts) => ({
+    expectedDays, coveredDays, complete: expectedDays === coveredDays, available: true,
+    totalImpressions, totalAuthors, totalPosts,
+  });
+  const result = render({
+    metric: 'observed-view-gains-v1',
+    lastUpdatedDaily: '2026-02-08T14:00:00Z',
+    daily: [{ author: 'Visible', impressions: 12, posts: 2, pct: 100 }],
+    weekly: [{ author: 'Visible', impressions: 18, posts: 2, pct: 100 }],
+    monthly: [{ author: 'Visible', impressions: 22, posts: 3, pct: 100 }],
+    periods: {
+      daily: { ...coverage(1, 1, 12, 1, 2), windowStart: '2026-02-07T14:00:00.000Z', windowEnd: '2026-02-08T14:00:00.000Z' },
+      weekly: coverage(7, 2, 18, 1, 2),
+      monthly: coverage(30, 3, 22, 1, 3),
+    },
+    dailyHistory: {
+      '2026-02-08': [row('Cumulative', 5000)],
+    },
+  });
+  const home = panel(result.home);
+  assert.deepEqual(rows(result.home), [['Visible', 12]]);
+  assert.match(home, /<th scope="col">View gains<\/th>/);
+  assert.match(home, /12<\/span>\s*<span[^>]+>2 posts<\/span>/);
+  assert.match(result.movement, /aria-controls="lb-period-daily">24 hours<\/button>/);
+  for (const [period, gains, posts] of [['daily', 12, 2], ['weekly', 18, 2], ['monthly', 22, 3]]) {
+    const html = result.movement.split(`id="lb-period-${period}"`)[1].split('</section>')[0];
+    assert.match(html, new RegExp(`<span data-number>${gains}</span>.*${posts} posts`, 's'));
+    assert.doesNotMatch(html, /Cumulative/);
+  }
+  assert.match(result.movement, /2 of 7 days with saved checks/);
+  assert.match(result.movement, /3 of 30 days with saved checks/);
+  assert.match(result.movement, /datetime="2026-02-07T14:00:00.000Z">Feb 7, 2026, 14:00 UTC/);
+  assert.match(result.movement, /first view count establishes a baseline/i);
+  assert.match(result.movement, /both readings.*inside.*window/i);
+  assert.doesNotMatch(result.movement, /at least five reactions|first collection date/);
+});
+
+test('a baseline-only check shows unavailable follow-ups without reporting gains from saved cumulative rows', () => {
+  const result = render({
+    metric: 'observed-view-gains-v1',
+    lastUpdatedDaily: '2026-02-09T14:00:00Z',
+    periods: { daily: { expectedDays: 1, coveredDays: 1, complete: true, available: true } },
+    daily: [],
+    dailyHistory: { '2026-02-09': [] },
+    metricRechecks: { unavailablePosts: 1 },
+  });
+  for (const html of [panel(result.home), result.movement]) {
+    assert.match(html, /No view gains recorded/);
+    assert.match(html, /follow-up.*unavailable/i);
+    assert.doesNotMatch(html, /earlier saved counts/);
+  }
+});
+
+test('Movement shows full measured totals and only known legacy sample counts', () => {
+  const capture = {lastUpdatedDaily:'2026-12-01T14:00:00.000Z', daily:[row('SingleVisible',1)]};
+  const measured = render({...capture,metric:'observed-view-gains-v1',periods:{
+    daily:{available:true,complete:true,expectedDays:1,coveredDays:1,totalImpressions:400,totalPosts:72,totalAuthors:28}
+  }}).movement;
+  const summary = html => html.match(/<p[^>]*data-ranking-sample[^>]*>([\s\S]*?)<\/p>/)[1].replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim();
+  assert.equal(summary(measured),'400 view gains · 72 contributing posts · 28 accounts');
+  const legacy = render({...capture,dailyHistory:{'2026-12-01':[{...row('A',3),posts:null},row('B',7)]}}).movement;
+  assert.equal(summary(legacy),'10 saved impressions · 2 accounts');
+  const fallback = render(capture).movement;
+  assert.equal(summary(fallback),'Full sample size unavailable.');
 });

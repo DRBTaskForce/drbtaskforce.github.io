@@ -93,20 +93,17 @@ const history = {
 };
 const creators = { daily: [], weekly: [], monthly: [], dailyHistory: history };
 
-test('refreshes 7-day and 30-day rankings on every successful daily run', () => {
+test('the first gain snapshot uses new baselines and never imports lifetime history', () => {
   const result = runScript('creators', creators);
   assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.data.metric, 'observed-view-gains-v1');
+  for (const period of ['daily', 'weekly', 'monthly']) {
+    assert.deepEqual(result.data[period], []);
+    assert.equal(result.data.periods[period].totalPosts, 0);
+    assert.equal(result.data.periods[period].coveredDays, 1);
+  }
   assert.equal(result.data.lastUpdatedWeekly, NOW);
   assert.equal(result.data.lastUpdatedMonthly, NOW);
-  assert.deepEqual(result.data.weekly.map(x => x.author).sort(), ['Today', 'WeekBoundary']);
-  assert.deepEqual(result.data.monthly.map(x => x.author).sort(), ['MonthBoundary', 'OutsideWeek', 'Today', 'WeekBoundary']);
-  assert.equal(result.data.weekly.find(x => x.author === 'Today').pct, 50);
-});
-
-test('retains only history inside the current 30 calendar dates', () => {
-  const result = runScript('creators', creators);
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(Object.keys(result.data.dailyHistory).sort(), ['2026-08-13', '2026-09-04', '2026-09-05', '2026-09-11']);
 });
 
 const savedFeed = { lastUpdated: '2026-09-10T02:00:00Z', posts: [{ id: 'saved-post' }] };
@@ -125,8 +122,8 @@ test('duplicate post IDs across pages count once in creator attention', () => {
     { token: 'page2', body: response },
   ]);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.data.daily[0].impressions, 100);
-  assert.equal(result.data.daily[0].posts, 1);
+  assert.deepEqual(Object.keys(result.cache.posts), ['1']);
+  assert.deepEqual(result.data.daily, []);
 });
 
 test('partial or malformed HTTP-200 results cannot overwrite saved data', () => {
@@ -166,7 +163,7 @@ test('posts missing author details or metrics cannot replace published data', ()
   }
 });
 
-test('creator requests cover all three DRB forms and full quote text on every page', () => {
+test('creator requests cover DRB names and both address forms and full quote text on every page', () => {
   const result = runScript('creators', creators, response, 200, 'test-only-placeholder', [
     { body: { ...response, meta: { next_token: 'page2' } } },
     { token: 'page2', body: response },
@@ -175,7 +172,7 @@ test('creator requests cover all three DRB forms and full quote text on every pa
   assert.equal(result.requests.length, 2);
   for (const url of result.requests) {
     const params = new URL(url).searchParams;
-    assert.equal(params.get('query'), '($DRB OR "debtreliefbot:native" OR "DebtReliefBot")');
+    assert.equal(params.get('query'), '($DRB OR "debtreliefbot:native" OR "DebtReliefBot" OR "0x3ec2156d4c0a9cbdab4a016633b7bcf6a8d68ea2" OR "base:0x3ec2156d4c0a9cbdab4a016633b7bcf6a8d68ea2")');
     const fields = params.get('tweet.fields').split(',');
     assert.ok(fields.includes('note_tweet'), 'request full-length own text');
     assert.ok(fields.includes('referenced_tweets'), 'identify quote authors');
@@ -210,10 +207,8 @@ test('recorded diagnostic examples contribute once, including linked quotes, not
     { token: 'page2', body: { data: samples.slice(3), includes } },
   ]);
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(result.data.daily, [{
-    author: 'MLeeJr', avatar: '', impressions: 31191, reactions: 1115, posts: 7, pct: 100,
-  }]);
-  assert.deepEqual(result.data.dailyHistory['2026-09-11'], result.data.daily);
+  assert.deepEqual(Object.keys(result.cache.posts).sort(), samples.map(post => post.id).sort());
+  assert.deepEqual(result.data.daily, []);
 });
 
 test('quotes require an eligible term in their own full text, never the quoted original', () => {
@@ -225,6 +220,9 @@ test('quotes require an eligible term in their own full text, never the quoted o
     { text: 'A longer thought…', note_tweet: { text: 'A longer thought about debtreliefbot.' }, qualifies: true },
     { text: 'A longer thought…', note_tweet: { text: 'A longer thought about $DRB.' }, qualifies: true },
     { text: 'A longer thought…', note_tweet: { text: 'A longer thought about debtreliefbot:native.' }, qualifies: true },
+    { text: 'This year has been so strong for base:0x3ec2156d4c0a9cbdab4a016633b7bcf6a8d68ea2 next year will be even better https://t.co/712UAsZjTz', qualifies: true },
+    { text: 'The contract is 0X3EC2156D4C0A9CBDAB4A016633B7BCF6A8D68EA2.', qualifies: true },
+    { text: 'Another identifier: 0x3ec2156d4c0a9cbdab4a016633b7bcf6a8d68ea29', qualifies: false },
     { text: 'Interesting!', qualifies: false },
     { text: '$DRBigger and OtherDebtReliefBotProject', qualifies: false },
     { text: '$DRB in a preview', note_tweet: { text: 'The full own text is authoritative.' }, qualifies: false },
@@ -238,20 +236,18 @@ test('quotes require an eligible term in their own full text, never the quoted o
     };
     const result = runScript('creators', creators, api);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.data.daily.length, qualifies ? 1 : 0, JSON.stringify(content));
-    assert.equal(result.data.dailyHistory['2026-09-11'].length, qualifies ? 1 : 0);
-    assert.equal(result.data.weekly.some(x => x.author === 'Today'), qualifies);
-    assert.equal(result.data.monthly.some(x => x.author === 'Today'), qualifies);
+    assert.equal(Object.hasOwn(result.cache.posts, '1'), qualifies, JSON.stringify(content));
   }
 });
 
-test('five combined reactions qualify and impressions determine rank while replies and reposts retain eligibility', () => {
+test('view gains determine rank regardless of reactions; originals and replies require their own mention', () => {
   const api = {
     data: [
       { id: 'reply', author_id: 'five', text: 'debtreliefbot:native', referenced_tweets: [{ type: 'replied_to', id: 'parent' }],
         public_metrics: { impression_count: 500, like_count: 1, retweet_count: 1, reply_count: 1, quote_count: 2 } },
       { id: 'popular', author_id: 'popular', text: '$DRB', public_metrics: { impression_count: 100, like_count: 1000 } },
-      { id: 'below', author_id: 'four', text: 'DebtReliefBot', public_metrics: { impression_count: 99999, like_count: 4 } },
+      { id: 'below', author_id: 'four', text: 'DebtReliefBot', public_metrics: { impression_count: 99999, like_count: 0 } },
+      { id: 'unrelated', author_id: 'popular', text: 'unrelated', public_metrics: { impression_count: 50000, like_count: 20 } },
       { id: 'repost', author_id: 'reposter', text: 'RT @Today: $DRB', referenced_tweets: [{ type: 'retweeted', id: 'source' }],
         public_metrics: { impression_count: 25, like_count: 5 } },
     ],
@@ -260,27 +256,33 @@ test('five combined reactions qualify and impressions determine rank while repli
   api.data.forEach(post => { post.created_at = '2026-09-11T02:00:00.000Z'; });
   const result = runScript('creators', creators, api);
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(result.data.daily.map(x => [x.author, x.impressions, x.reactions, x.pct]), [
-    ['five', 500, 5, 80], ['popular', 100, 1000, 16], ['reposter', 25, 5, 4],
+  assert.deepEqual(Object.keys(result.cache.posts).sort(), ['below', 'popular', 'reply']);
+  const refreshed = runCreators(result.data, { ...api, data: api.data.map(post => ({
+    ...post, public_metrics: { ...post.public_metrics, impression_count: 100000 },
+  })) }, { cache: result.cache, now: '2026-09-11T15:00:00Z' });
+  assert.equal(refreshed.status, 0, refreshed.stderr);
+  assert.deepEqual(refreshed.data.daily.map(x => [x.author, x.impressions, x.posts]), [
+    ['popular', 99900, 1], ['five', 99500, 1], ['four', 1, 1],
   ]);
 });
 
-test('creator pagination loops and the 20-page cap preserve saved data without retries', () => {
-  const loopingPages = [
+test('creator search follows the last cursor beyond 20 pages and rejects a loop', () => {
+  const pages = Array.from({ length: 21 }, (_, i) => ({
+    token: i ? `page${i}` : null,
+    body: { ...response, meta: i < 20 ? { next_token: `page${i + 1}` } : {} },
+  }));
+  const all = runScript('creators', creators, response, 200, 'test-only-placeholder', pages);
+  assert.equal(all.status, 0, all.stderr);
+  assert.equal(all.requests.length, pages.length);
+  assert.deepEqual(Object.keys(all.cache.posts), ['1']);
+  const loop = runScript('creators', creators, response, 200, 'test-only-placeholder', [
     { body: { ...response, meta: { next_token: 'same' } } },
     { token: 'same', body: { ...response, meta: { next_token: 'same' } } },
-  ];
-  const cappedPages = Array.from({ length: 20 }, (_, i) => ({
-    token: i ? `page${i}` : null,
-    body: { ...response, meta: { next_token: `page${i + 1}` } },
-  }));
-  for (const pages of [loopingPages, cappedPages]) {
-    const result = runScript('creators', creators, response, 200, 'test-only-placeholder', pages);
-    assert.notEqual(result.status, 0);
-    assert.equal(result.after, result.before);
-    assert.equal(result.requests.length, pages.length);
-    assert.match(result.stderr, /pagination cursor|exceeded 20 pages/);
-  }
+  ]);
+  assert.notEqual(loop.status, 0);
+  assert.equal(loop.after, loop.before);
+  assert.equal(loop.requests.length, 2);
+  assert.match(loop.stderr, /pagination cursor/);
 });
 
 const emptySearch = { meta: { result_count: 0 } };
@@ -295,12 +297,12 @@ const discovery = {
 const runCreators = (existing, api, options = {}) => runScript('creators', existing, api, 200, 'test-only-placeholder', null, options);
 const lookupRequests = result => result.requests.filter(url => new URL(url).pathname === '/2/tweets');
 
-test('one final recheck uses initial 1000-view threshold, updates the original day, then freezes forever', () => {
+test('rechecks use the initial tier; a two-day gain counts in the week but cannot be assigned to 24 hours', () => {
   const first = runCreators(creators, discovery);
   assert.equal(first.status, 0, first.stderr);
   assert.equal(first.cache?.posts?.ordinary?.initialImpressions, 999);
   assert.equal(first.cache?.posts?.strong?.initialImpressions, 1000);
-  assert.equal(first.data.daily[0].posts, 1); // Four reactions do not qualify yet.
+  assert.deepEqual(first.data.daily, []);
   assert.equal(lookupRequests(first).length, 0);
 
   const second = runCreators(first.data, emptySearch, {
@@ -311,9 +313,7 @@ test('one final recheck uses initial 1000-view threshold, updates the original d
   assert.deepEqual(lookupRequests(second).map(url => new URL(url).searchParams.get('ids')), ['ordinary']);
   assert.equal(second.cache.posts.ordinary.recheckStatus, 'final');
   assert.equal(second.cache.posts.strong.recheckStatus, 'pending');
-  assert.equal(second.data.dailyHistory['2026-09-11'][0].impressions, 6000);
-  assert.equal(second.data.dailyHistory['2026-09-11'][0].posts, 2);
-  assert.deepEqual(second.data.daily, []);
+  assert.deepEqual(second.data.daily.map(x => [x.impressions, x.posts]), [[4001, 1]]);
 
   const third = runCreators(second.data, emptySearch, {
     now: '2026-09-13T14:00:00.000Z', cache: second.cache,
@@ -321,9 +321,9 @@ test('one final recheck uses initial 1000-view threshold, updates the original d
   });
   assert.equal(third.status, 0, third.stderr);
   assert.deepEqual(lookupRequests(third).map(url => new URL(url).searchParams.get('ids')), ['strong']);
-  assert.equal(third.data.dailyHistory['2026-09-11'][0].impressions, 12000);
-  assert.equal(third.data.weekly.find(x => x.author === 'Today').impressions, 12000);
-  assert.equal(third.data.monthly.find(x => x.author === 'Today').impressions, 12000);
+  assert.deepEqual(third.data.daily, []);
+  assert.equal(third.data.weekly.find(x => x.author === 'Today').impressions, 10001);
+  assert.equal(third.data.monthly.find(x => x.author === 'Today').posts, 2);
   for (const now of ['2026-09-13T15:00:00.000Z', '2026-09-20T14:00:00.000Z']) {
     const later = runCreators(third.data, emptySearch, { now, cache: third.cache });
     assert.equal(later.status, 0, later.stderr);
@@ -367,8 +367,7 @@ test('a failed final read retains old metrics, publishes complete new discovery,
     const failed = runCreators(first.data, newDiscovery, options);
     assert.equal(failed.status, 0, failed.stderr);
     assert.equal(failed.data.lastUpdatedDaily, options.now);
-    assert.equal(failed.data.daily[0].impressions, 100);
-    assert.deepEqual(failed.data.dailyHistory['2026-09-11'], first.data.dailyHistory['2026-09-11']);
+    assert.deepEqual(failed.data.daily, []);
     assert.equal(failed.data.metricRechecks.unavailablePosts, 1);
     assert.match(failed.stderr, /retained|retaining/i);
     assert.equal(lookupRequests(failed).length, 1);
@@ -398,7 +397,7 @@ test('mixed and malformed final lookup batches never apply partial metrics or st
     assert.equal(result.cache.posts['100'].recheckStatus, 'attempted');
     assert.equal(result.cache.posts['101'].recheckStatus, 'pending');
     assert.equal(result.data.metricRechecks.unavailablePosts, 100);
-    assert.equal(result.data.weekly[0].impressions, 10100);
+    assert.deepEqual(result.data.weekly, []);
   }
 });
 
@@ -419,8 +418,110 @@ test('overlapping discovery does not change initial tier or count a post twice a
   }, { cache: first.cache, now: '2026-09-12T01:00:00.000Z' });
   assert.equal(again.status, 0, again.stderr);
   assert.equal(again.cache?.posts?.ordinary?.initialImpressions, 999);
-  assert.equal(again.data.weekly.find(x => x.author === 'Today').impressions, 1000);
-  assert.deepEqual(again.data.dailyHistory['2026-09-12'], []);
+  assert.equal(again.data.weekly.find(x => x.author === 'Today').impressions, 38001);
+  assert.equal(again.data.daily[0].posts, 2);
+});
+
+test('separate gains on one post count one post, with exact rolling boundaries and full-population share', () => {
+  const users = Array.from({ length: 16 }, (_, i) => ({ id: 'u' + i, username: 'Author' + i }));
+  const sample = n => ({
+    includes: { users },
+    data: users.map((user, i) => ({ ...response.data[0], id: 'p' + i, author_id: user.id,
+      public_metrics: metrics(100 + n * (i + 1), 0) })),
+  });
+  const baseline = runCreators(creators, sample(0));
+  const one = runCreators(baseline.data, sample(1), { cache: baseline.cache, now: '2026-09-11T15:00:00Z' });
+  const two = runCreators(one.data, sample(2), { cache: one.cache, now: '2026-09-11T16:00:00Z' });
+  assert.equal(two.status, 0, two.stderr);
+  assert.equal(two.data.daily.length, 15);
+  assert.equal(two.data.periods.daily.totalAuthors, 16);
+  assert.equal(two.data.periods.daily.totalPosts, 16);
+  assert.equal(two.data.periods.daily.totalImpressions, 272);
+  assert.deepEqual(two.data.daily.slice(0, 1).map(x => [x.author, x.impressions, x.posts, x.pct]),
+    [['Author15', 32, 1, 11.8]]);
+  assert.equal(two.data.weekly.length, 16);
+  // One millisecond beyond the 7-day boundary excludes the first interval.
+  const week = runCreators(two.data, emptySearch, { cache: two.cache, now: '2026-09-18T14:00:00.001Z' });
+  assert.equal(week.status, 0, week.stderr);
+  assert.equal(week.data.periods.weekly.totalImpressions, 136);
+  assert.equal(week.data.periods.monthly.totalImpressions, 272);
+  assert.equal(week.data.periods.weekly.coveredDays, 1);
+  assert.equal(week.data.periods.weekly.complete, false);
+  const month = runCreators(week.data, emptySearch, { cache: week.cache, now: '2026-10-11T15:00:00.001Z' });
+  assert.equal(month.status, 0, month.stderr);
+  assert.deepEqual(month.data.monthly, []);
+});
+
+test('post evidence uses each window’s intervals and deduplicates repeat observations', () => {
+  const sample = (firstCount, secondCount) => ({
+    includes: response.includes,
+    data: [
+      { ...response.data[0], id: '101', text: 'Short $DRB text', public_metrics: metrics(firstCount) },
+      { ...response.data[0], id: '102', text: '$DRB preview', note_tweet: { text: '$DRB full  note' },
+        public_metrics: metrics(secondCount) },
+    ],
+  });
+  const base = runCreators(creators, sample(100, 100));
+  assert.equal(base.status, 0, base.stderr);
+  assert.deepEqual(base.data.topPosts24h, []);
+  assert.deepEqual(base.data.postDetails, {});
+  const first = runCreators(base.data, sample(130, 101), { cache: base.cache, now: '2026-09-11T15:00:00Z' });
+  const final = runCreators(first.data, sample(135, 120), { cache: first.cache, now: '2026-09-11T16:00:00Z' });
+  assert.equal(final.status, 0, final.stderr);
+  assert.deepEqual(final.data.topPosts24h, [{ id: '101', views: 35 }, { id: '102', views: 20 }]);
+  assert.equal(final.data.postDetails['101'].text, 'Short $DRB text');
+  assert.equal(final.data.postDetails['102'].text, '$DRB full note');
+  const older = runCreators(final.data, emptySearch, { cache: final.cache, now: '2026-09-18T14:00:00.001Z' });
+  assert.equal(older.status, 0, older.stderr);
+  assert.deepEqual(older.data.topPosts24h, []);
+  assert.deepEqual(older.data.weekly[0].contributions, [{ id: '102', views: 19 }, { id: '101', views: 5 }]);
+  assert.deepEqual(older.data.monthly[0].contributions, [{ id: '101', views: 35 }, { id: '102', views: 20 }]);
+  assert.deepEqual(Object.keys(older.data.postDetails).sort(), ['101', '102']);
+});
+
+test('the three highest-gaining daily posts include accounts below rank 15 and ties use post ID', () => {
+  const users = Array.from({ length: 16 }, (_, i) => ({ id: String(i), username: 'Author' + i }));
+  const specialId = 'outsider/1?';
+  const noteText = '$DRB ' + '🌞'.repeat(300);
+  const sample = gain => {
+    const data = users.flatMap((user, i) => [0, 1].map(index => {
+      const outside = i === 15;
+      return { ...response.data[0], author_id: user.id,
+        id: outside ? [specialId, 'unlisted'][index] : String(100 + 2 * i + index),
+        ...(outside && index === 0 ? { note_tweet: { text: noteText } } : {}),
+        public_metrics: metrics(100 + gain * (outside ? [100, 2][index] : 60)),
+      };
+    })).reverse();
+    return { data, includes: { users } };
+  };
+  const base = runCreators(creators, sample(0));
+  const final = runCreators(base.data, sample(1), { cache: base.cache, now: '2026-09-11T15:00:00Z' });
+  assert.equal(final.status, 0, final.stderr);
+  assert.equal(final.requests.length, 1);
+  const data = final.data;
+  assert.equal(data.daily.length, 15);
+  assert.ok(data.daily.every(row => row.author !== 'Author15'));
+  assert.deepEqual(data.topPosts24h, [{ id: specialId, views: 100 }, { id: '100', views: 60 }, { id: '101', views: 60 }]);
+  assert.deepEqual(data.postDetails[specialId], {
+    author: 'Author15', text: '$DRB ' + '🌞'.repeat(234) + '…', createdAt: response.data[0].created_at, url: 'https://x.com/i/web/status/outsider%2F1%3F',
+  });
+  assert.equal(Object.keys(data.postDetails).length, 31);
+  assert.equal(data.postDetails.unlisted, undefined);
+  for (const rows of [data.daily, data.weekly, data.monthly]) {
+    for (const row of rows.slice(0, 15)) {
+      assert.equal(row.contributions.length, row.posts);
+      assert.equal(row.contributions.reduce((sum, post) => sum + post.views, 0), row.impressions);
+      for (const { id } of row.contributions) assert.equal(data.postDetails[id].author, row.author);
+    }
+    for (const row of rows.slice(15)) assert.equal(row.contributions, undefined);
+  }
+});
+
+test('saved gain rankings with a missing cache fail before paid collection', () => {
+  const result = runCreators({ metric: 'observed-view-gains-v1' }, response);
+  assert.notEqual(result.status, 0);
+  assert.equal(result.before, result.after);
+  assert.deepEqual(result.requests, []);
 });
 
 test('rechecks batch at 100 post IDs, use no author expansion, and expire cached history at 30 dates', () => {
@@ -439,11 +540,11 @@ test('rechecks batch at 100 post IDs, use no author expansion, and expire cached
     assert.equal(params.get('tweet.fields'), 'public_metrics');
     assert.equal(params.has('expansions'), false);
   }
-  assert.equal(refreshed.data.weekly.find(x => x.author === 'Today').impressions, 20200);
-  const expired = runCreators(refreshed.data, emptySearch, { cache: refreshed.cache, now: '2026-10-11T14:00:00.000Z' });
+  assert.equal(refreshed.data.weekly.find(x => x.author === 'Today').impressions, 10100);
+  const expired = runCreators(refreshed.data, emptySearch, { cache: refreshed.cache, now: '2026-10-12T14:00:00.001Z' });
   assert.equal(expired.status, 0, expired.stderr);
   assert.deepEqual(expired.cache.posts, {});
-  assert.equal(expired.data.dailyHistory['2026-09-11'], undefined);
+  assert.deepEqual(expired.data.monthly, []);
 });
 
 test('missing or invalid creation time cannot start a recheck schedule or replace rankings', () => {
@@ -506,5 +607,23 @@ test('checkpoint storage failure stays fatal and cannot become a successful part
   } finally {
     globalThis.Date = RealDate;
     globalThis.fetch = realFetch;
+  }
+});
+
+test('two gain writes preserve the original dated cumulative history without counting it as measured gains', () => {
+  const first = runScript('creators', creators);
+  assert.equal(first.status, 0, first.stderr);
+  assert.deepEqual(first.data.dailyHistory, history);
+  assert.deepEqual(first.data.monthly, []);
+  const nextResponse = structuredClone(response);
+  nextResponse.data[0].public_metrics.impression_count = 106;
+  const next = runScript('creators',first.data,nextResponse,200,'fixture',null,{
+    cache:first.cache,now:'2026-09-12T13:00:00.000Z',
+  });
+  assert.equal(next.status, 0, next.stderr);
+  assert.deepEqual(next.data.dailyHistory, history);
+  for (const period of ['daily','weekly','monthly']) {
+    assert.equal(next.data.periods[period].totalImpressions,6);
+    assert.deepEqual(next.data[period].map(row=>row.author), ['Today']);
   }
 });

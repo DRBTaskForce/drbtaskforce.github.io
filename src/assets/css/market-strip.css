@@ -1,0 +1,16 @@
+.market-strip { padding-top: 10px; padding-bottom: 24px; }
+.market-strip-link { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(120px, .75fr) minmax(90px, 150px) auto; gap: clamp(14px, 4vw, 56px); align-items: center; border-block: 1px solid var(--line, #cbd0d3); padding: 20px 0; color: inherit; text-decoration: none; }
+.market-strip-name, .market-strip-quote { display: grid; gap: 4px; }
+.market-strip-name strong, .market-strip-quote strong { font-size: clamp(19px, 2.1vw, 30px); letter-spacing: -.045em; line-height: 1.12; }
+.market-strip-quote, .market-strip-status { font-variant-numeric: tabular-nums; }
+.market-strip-name span, .market-strip-quote span, .market-strip-status { color: var(--muted, #50555a); font-size: 13px; }
+.market-strip-status { margin: 7px 0 0; }
+.market-strip-action { font-weight: 600; white-space: nowrap; }
+.market-strip-link:hover .market-strip-action, .market-strip-link:focus-visible .market-strip-action { text-decoration: underline; }
+.market-strip-line { width: 100%; height: 36px; stroke: #346d5a; stroke-width: 2; }
+@media (max-width: 620px) {
+  .market-strip-link { grid-template-columns: 1fr 1fr; gap: 12px; padding: 15px 0; }
+  .market-strip-line { width: min(130px, 90%); height: 26px; }
+  .market-strip-quote, .market-strip-action { text-align: right; }
+  .site-header .nav { overflow-x: auto; }
+}

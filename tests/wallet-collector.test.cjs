@@ -9,8 +9,8 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../scripts/fetch-wallet-data.mjs'), 'utf8');
 const code = source.replace(/^#!.*\n/, '').replace(/^import .*;\n/gm, '')
   .replace('const __dirname = dirname(fileURLToPath(import.meta.url));', 'const __dirname = "/fixture/scripts";')
-  .split('const incremental = process.argv.includes')[0]
-  + '\nglobalThis.collector = {main, mainIncremental, buildCumulativeBalanceMap, buildCumulativeEthBalanceMap, buildValueHistory, last30DaysFrom, fetchWithRetry, fetchAllTransfers};';
+  .split('run(process.argv.slice(2)).catch')[0]
+  + '\nglobalThis.collector = {main, mainIncremental, run, refreshReceipts, buildCumulativeBalanceMap, buildCumulativeEthBalanceMap, buildValueHistory, last30DaysFrom, fetchWithRetry, fetchAllTransfers};';
 const wallet = '0xb1058c959987e3513600eb5b4fd82aeee2a0e4f9';
 const other = '0x0000000000000000000000000000000000000001';
 const drb = '0x3ec2156d4c0a9cbdab4a016633b7bcf6a8d68ea2';
@@ -58,6 +58,10 @@ function fixture(existing = null, options = {}) {
     const url = new URL(input);
     calls.push(url);
     if (options.fetch) return options.fetch(url, requestOptions);
+    if (url.hostname === 'base-rpc.publicnode.com') {
+      const { id, method, params } = JSON.parse(requestOptions.body);
+      return reply({jsonrpc: '2.0', id, result: options.receiptRpc(method, params)});
+    }
     if (url.hostname === 'mainnet.base.org') {
       const request = JSON.parse(requestOptions.body);
       rpcRequests.push(request);
@@ -118,6 +122,8 @@ function fixture(existing = null, options = {}) {
     URL, Date: Clock, AbortController, join: path.join, process: { pid: 123 },
     recordWethReceipts: require('../scripts/weth-receipts.cjs'),
     fetchWethHistoryV2: require('../scripts/weth-history-v2.cjs'),
+    fetchWethReceiptsRpc: require('../scripts/weth-receipts-rpc.cjs'),
+    freshness: require('../src/assets/js/data-freshness.js'),
     walletObservation: require('../scripts/wallet-observation.cjs'),
     console: { log() {}, warn() {} }, fetch,
     setTimeout: (fn, ms) => setTimeout(fn, ms >= 30000 ? ms : 0), clearTimeout,
@@ -752,4 +758,59 @@ test('later indexed WETH events behind an exact ledger cursor trigger reconcilia
   await assert.rejects(next.collector.mainIncremental(),/prefix/);
   assert.equal(next.bytes,next.originalBytes);
   assert.deepEqual(next.receipts,first.receipts);
+});
+
+test('scheduled receipts can advance a quiet wallet to its finalized block despite a price outage', async () => {
+  const previous = require('../scripts/weth-receipts.cjs')(null, [], {
+    blockNumber: 5, blockHash: '0x' + 'a'.repeat(64), observedAt: '2026-09-19T12:00:00Z',
+  });
+  const now = '2026-09-21T12:00:00Z';
+  const block = {number: '0x10', hash: previous.blockHash, timestamp: '0x' + (Date.parse(now) / 1000 - 900).toString(16)};
+  const receiptRpc = (method, params) => {
+    if (method === 'eth_chainId') return '0x2105';
+    if (method === 'eth_getBlockByNumber') return {...block, number: params[0] === 'finalized' ? block.number : params[0]};
+    if (method === 'eth_getLogs') return [];
+    throw new Error('Unexpected method ' + method);
+  };
+  const run = fixture(legacy(), {now, receipts: previous, receiptRpc, spotOverride: () => ({})});
+  await assert.rejects(run.collector.mainIncremental(), /price/i);
+  assert.equal(typeof run.collector.refreshReceipts, 'function', 'missing independent receipt collection');
+  await run.collector.refreshReceipts();
+  assert.equal(run.receipts.observedAt, '2026-09-21T11:45:00.000Z');
+  assert.equal(run.receipts.queriedThroughBlock, 16);
+  assert.equal(run.receipts.totalRaw, '0');
+  assert.equal(run.bytes, run.originalBytes);
+
+  const stale = fixture(legacy(), {now: '2026-09-22T12:00:00Z', receipts: previous, receiptRpc});
+  await assert.rejects(stale.collector.refreshReceipts(), /overdue|stale/i);
+  assert.deepEqual(stale.receipts, previous);
+});
+
+test('manual and scheduled collection cannot renew a disputed total by skipping an older receipt', async () => {
+  const history = completeHistory();
+  const now = '2026-09-22T12:00:00Z';
+  history.tokens[weth] = [tx('2026-09-19',10,1), tx('2026-09-20',30,1)];
+  const first = fixture(legacy(), {...history, failAction:'txlistinternal'});
+  await assert.rejects(first.collector.mainIncremental());
+  history.tokens[weth].splice(1, 0, tx('2026-09-19',20,1));
+  const topic = address => '0x' + address.slice(2).padStart(64,'0');
+  const receiptRpc = (method, params) => {
+    if (method === 'eth_chainId') return '0x2105';
+    if (method === 'eth_getBlockByNumber') return {number: params[0] === 'finalized' ? '0x1000' : params[0],
+      hash: first.receipts.blockHash, timestamp: '0x' + (Date.parse(now)/1000).toString(16)};
+    const filter = params[0];
+    return filter.topics[2] ? history.tokens[weth].filter(t => Number(t.blockNumber) >= Number(filter.fromBlock))
+      .map(t => ({address:weth, removed:false, data:'0x'+BigInt(t.value).toString(16).padStart(64,'0'),
+        topics:[filter.topics[0],topic(t.from),topic(t.to)], blockNumber:'0x'+Number(t.blockNumber).toString(16),
+        transactionHash:t.hash, logIndex:'0x0', blockHash:t.blockHash})) : [];
+  };
+  for (const manual of [true,false]) {
+    const next = fixture(legacy(), {...history, now, receiptRpc, receipts:first.receipts});
+    if (manual) await assert.rejects(next.collector.run(['--incremental']));
+    else {
+      await assert.rejects(next.collector.run(['--incremental','--wallet-only']), /prefix/);
+      await assert.rejects(next.collector.run(['--receipts-only']), /prefix/);
+    }
+    assert.deepEqual(next.receipts, first.receipts);
+  }
 });

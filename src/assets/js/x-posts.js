@@ -2,26 +2,15 @@
   'use strict';
   window.__disposeXPosts?.();
   const posts = [...document.querySelectorAll('.x-post[data-x-url]')];
-  if (!posts.length) return;
-  let disposed = false, observer, layoutObserver, layoutFrame = 0, library;
-  const grid = document.querySelector('.movement-post-grid');
-  const layout = () => {
-    layoutFrame = 0;
-    if (disposed || !grid) return;
-    grid.classList.add('is-flowing');
-    grid.querySelectorAll('.x-post').forEach(post => {
-      const span = innerWidth > 800 ? `span ${Math.ceil((post.getBoundingClientRect().height + 24) / 28)}` : '';
-      if (post.style.gridRowEnd !== span) post.style.gridRowEnd = span;
-    });
+  const previews = [...document.querySelectorAll('.feed-preview[data-x-url]')];
+  if (!posts.length && !previews.length) return;
+  let disposed = false, observer, library;
+  const events = new AbortController();
+  window.__disposeXPosts = () => {
+    disposed = true;
+    observer?.disconnect();
+    events.abort();
   };
-  const scheduleLayout = () => { if (!layoutFrame) layoutFrame = requestAnimationFrame(layout); };
-  if (grid && 'ResizeObserver' in window) {
-    layoutObserver = new ResizeObserver(scheduleLayout);
-    grid.querySelectorAll('.x-post-mount, .x-post-fallback').forEach(element => layoutObserver.observe(element));
-    addEventListener('resize', scheduleLayout);
-    scheduleLayout();
-  }
-  window.__disposeXPosts = () => { disposed = true; observer?.disconnect(); layoutObserver?.disconnect(); cancelAnimationFrame(layoutFrame); removeEventListener('resize', scheduleLayout); };
   const loadLibrary = () => library ||= new Promise((resolve, reject) => {
     if (window.twttr?.widgets?.createTweet) { resolve(window.twttr); return; }
     const script = document.createElement('script');
@@ -36,21 +25,28 @@
     if (post.dataset.xRequested) return;
     post.dataset.xRequested = 'true';
     const match = post.dataset.xUrl.match(/^https:\/\/(?:x|twitter)\.com\/[\w]+\/status\/(\d+)/);
-    if (!match) return;
+    const status = post.querySelector('.feed-preview-status');
+    if (status) status.textContent = 'Loading X preview…';
     try {
+      if (!match) throw new Error('Invalid post link');
       const x = await loadLibrary();
       if (disposed) return;
       const mount = post.querySelector('.x-post-mount');
       const embedded = await x.widgets.createTweet(match[1], mount, {
         theme: 'light', dnt: true, conversation: 'none', align: 'center', width: 550,
       });
-      if (disposed || !embedded) return;
+      if (disposed) return;
+      if (!embedded) throw new Error('X preview unavailable');
+      if (status) {
+        status.textContent = '';
+        document.dispatchEvent(new Event('drb:layout'));
+        return;
+      }
       const fallback = post.querySelector('.x-post-fallback');
       const showEmbed = () => {
         fallback.hidden = true;
         mount.hidden = false;
         post.dataset.xRendered = 'true';
-        scheduleLayout();
         document.dispatchEvent(new Event('drb:layout'));
       };
       // A slow embed must not remove the keyboard user's focused source link.
@@ -64,8 +60,14 @@
         fallback.addEventListener('focusout', afterFocus);
       } else showEmbed();
     } catch {
-      // The original text and direct post link stay available when X is blocked.
+      if (status && !disposed) status.textContent = 'Preview unavailable. The original post opens on X.';
     }
+  }
+  for (const preview of previews) {
+    preview.hidden = false;
+    preview.addEventListener('toggle', () => {
+      if (preview.open) render(preview);
+    }, { signal: events.signal });
   }
   if ('IntersectionObserver' in window) {
     observer = new IntersectionObserver(entries => entries.forEach(entry => {

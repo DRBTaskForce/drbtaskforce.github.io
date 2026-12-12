@@ -1,55 +1,116 @@
 {% from "data-freshness.njk" import freshness %}
 {% set savedCreators = attention | default({}) %}
+{% set viewGains = savedCreators.observedViewGains %}
+{% set dailyLabel = '24 hours' if viewGains else 'Daily' %}
 {% macro portrait(leader) %}
 <span class="leader-portrait" aria-hidden="true"><span>{{ leader.author | truncate(2, true, '') | upper | escape }}</span>{% if leader.avatar %}<img src="{{ leader.avatar | escape }}" width="96" height="96" alt="" loading="lazy">{% endif %}</span>
 {% endmacro %}
 {% macro profile(leader) %}{% if leader.author | lower == 'drbtaskforce' %}#official-x-profile{% else %}https://x.com/{{ leader.author | escape }}{% endif %}{% endmacro %}
+{% macro contribution(post, source) %}
+  <li class="movement-evidence-post">
+    <div class="movement-evidence-meta">
+      <span class="movement-evidence-author">@{{ source.author | escape }}</span>
+      <span class="movement-evidence-views"><span data-number>{{ post.views }}</span> view gains</span>
+    </div>
+    {% if source.text %}<p>{{ source.text | escape }}</p>{% endif %}
+    {% set postTime = source.createdAt | unixSeconds %}
+    {% if postTime %}<a class="text-link" href="/market/?at={{ postTime }}&amp;post={{ post.id | urlencode }}">View on chart</a>{% endif %}
+    <a class="text-link" href="{{ source.url | escape }}" target="_blank" rel="noopener noreferrer">Read on X <span aria-hidden="true">↗</span><span class="movement-sr-only"> · post by @{{ source.author | escape }}</span></a>
+  </li>
+{% endmacro %}
 <section class="section movement-attention" id="attention" aria-labelledby="attention-title">
   <header class="movement-attention-heading">
-    <div>
-      <h1 id="attention-title">Getting $DRB seen.</h1>
-      <p class="movement-ranking-intro">Top 15 Accounts bringing attention to $DRB.</p>
+    <div class="movement-heading-copy">
+      <h1 id="attention-title">$DRB Attention</h1>
+      <p class="movement-ranking-intro">Who’s generating $DRB attention?</p>
     </div>
+    <img class="movement-heading-smile" src="/assets/images/drb-face-simple.png" alt="" width="227" height="197">
+  </header>
+
+  <div class="movement-ranking-status">
+    <p class="movement-snapshot">{% if viewGains %}Windows ending{% else %}Rankings saved{% endif %} {% if savedCreators.asOf %}<time datetime="{{ savedCreators.asOf }}" data-snapshot>{{ savedCreators.asOf | formatDate }}, {{ savedCreators.asOf.slice(11, 16) }} UTC</time>{% else %}<span>date unavailable</span>{% endif %}.</p>
+    {{ freshness('rankings', dataStatus.sources.rankings) }}
+  </div>
+  {% if creators.metricRechecks.unavailablePosts > 0 %}<p class="movement-note movement-follow-up-note">{% if viewGains %}Some follow-up readings were unavailable.{% else %}Some posts use earlier saved counts because their follow-up metrics check was unavailable.{% endif %}</p>{% endif %}
+
+  <div class="movement-rankings">
     <div class="segmented movement-period-controls" role="group" aria-label="Ranking period" hidden>
-      <button type="button" data-period="daily" aria-pressed="true" aria-controls="lb-period-daily">24 hours</button>
+      <button type="button" data-period="daily" aria-pressed="true" aria-controls="lb-period-daily">{{ dailyLabel }}</button>
       <button type="button" data-period="weekly" aria-pressed="false" aria-controls="lb-period-weekly">7 days</button>
       <button type="button" data-period="monthly" aria-pressed="false" aria-controls="lb-period-monthly">30 days</button>
     </div>
-  </header>
-
-  <p class="movement-snapshot">Rankings saved {% if savedCreators.asOf %}<time datetime="{{ savedCreators.asOf }}" data-snapshot>{{ savedCreators.asOf | formatDate }}</time>{% else %}<span>date unavailable</span>{% endif %}. Updated daily at 14:00 UTC.</p>
-  {{ freshness('rankings', dataStatus.sources.rankings) }}
-  {% if creators.metricRechecks.unavailablePosts > 0 %}<p class="movement-note">Some posts use earlier saved counts because their follow-up metrics check was unavailable.</p>{% endif %}
-
     <div class="movement-ranking-panel" id="lb-periods">
-      {% for period, label in [['daily', '24 hours'], ['weekly', '7 days'], ['monthly', '30 days']] %}
+      {% for period, label in [['daily', dailyLabel], ['weekly', '7 days'], ['monthly', '30 days']] %}
         {% set leaders = savedCreators[period] | default([]) %}
+        {% set coverage = savedCreators.periods[period] %}
         <section class="movement-period-panel" id="lb-period-{{ period }}" data-ranking-period="{{ period }}" aria-labelledby="lb-title-{{ period }}">
           <div class="movement-ranking-heading">
             <h3 id="lb-title-{{ period }}">{{ label }}</h3>
           </div>
+          {% set fields = [[coverage.totalImpressions, 'view gain' if viewGains else 'saved impression'], [coverage.totalPosts, 'contributing post' if viewGains else 'qualifying post'], [coverage.totalAuthors, 'account']] %}
+          <p class="movement-note" data-ranking-sample>
+            {% if coverage.available and (coverage.totalImpressions is number or coverage.totalPosts is number or coverage.totalAuthors is number) %}
+              {% set separator = joiner(' · ') %}
+              {% for amount, unit in fields %}{% if amount is number %}
+                {{ separator() }}<span data-number>{{ amount }}</span> {{ unit }}{% if amount != 1 %}s{% endif %}
+              {% endif %}{% endfor %}
+            {% else %}Full sample size unavailable.{% endif %}
+          </p>
+          {% if coverage.available and not coverage.complete %}<p class="movement-note">Partial history · {{ coverage.coveredDays }} of {{ coverage.expectedDays }} {% if viewGains %}days with saved checks{% else %}days recorded{% endif %}.</p>{% endif %}
           {% if leaders.length %}
             <div class="movement-ranking-scroll" tabindex="0" role="region" aria-label="{{ label }} top 15 accounts">
               <table class="movement-ranking-table">
-                <caption class="movement-sr-only">{{ label }} top 15 accounts by impressions, from highest to lowest</caption>
-                <thead class="movement-sr-only"><tr><th scope="col">Rank / account</th><th scope="col">Impressions and share</th></tr></thead>
+                <caption class="movement-sr-only">{{ label }} top 15 accounts by {% if viewGains %}observed view gains{% else %}saved impressions{% endif %}, from highest to lowest</caption>
+                <thead class="movement-sr-only"><tr><th scope="col">Rank / account</th><th scope="col">{% if viewGains %}View gains, contributing posts and share{% else %}Impressions and share{% endif %}</th></tr></thead>
                 <tbody>
                   {% for leader in leaders %}{% if loop.index <= 15 %}
+                    {% set linked = [] %}
+                    {% if viewGains and creators.postDetails and leader.contributions %}
+                      {% for post in leader.contributions %}
+                        {% set source = creators.postDetails[post.id] %}
+                        {% if source.url and source.url.slice(0, 14) == 'https://x.com/' %}{% set linked = linked.concat([post]) %}{% endif %}
+                      {% endfor %}
+                    {% endif %}
+                    {% set projectAccount = leader.author | lower == 'drbtaskforce' %}
+                    {% set share = leader.pct | float %}
+                    {% set share = 0 if share < 0 else (100 if share > 100 else share) %}
                     <tr{% if loop.first %} class="movement-leading-row"{% endif %} data-leader data-author="{{ leader.author | escape }}" data-avatar="{{ leader.avatar | default('') | escape }}" data-impressions="{{ leader.impressions }}" data-share="{{ leader.pct }}" data-rank="{{ loop.index }}">
                       <th scope="row">
                         <span class="movement-rank">{{ loop.index }}</span>
-                        <a class="leader-row-profile" href="{{ profile(leader) }}" {% if leader.author | lower != 'drbtaskforce' %}target="_blank" rel="noopener noreferrer"{% endif %}>{{ portrait(leader) }}<span>@{{ leader.author | escape }}</span></a>
+                        <a class="leader-row-profile" href="{{ profile(leader) }}" {% if not projectAccount %}target="_blank" rel="noopener noreferrer"{% endif %}>{{ portrait(leader) }}<span>@{{ leader.author | escape }}{% if projectAccount %}<small class="movement-project-account">Project account</small>{% endif %}</span></a>
                       </th>
-                      <td><span data-number>{{ leader.impressions }}</span><span class="movement-ranking-metric">impressions <span>· {{ leader.pct }}% share</span></span></td>
+                      <td>
+                        <span data-number>{{ leader.impressions }}</span>
+                        <span class="movement-ranking-metric">{% if viewGains %}view gains{% else %}impressions{% endif %}{% if leader.posts is number %} <span>· {{ leader.posts }} {% if leader.posts == 1 %}post{% else %}posts{% endif %}</span>{% endif %}</span>
+                        <span class="movement-share-label">{{ share }}% share</span>
+                        <span class="movement-share-track" aria-hidden="true"><span class="leader-bar" style="--share:{{ share }}%"></span></span>
+                      </td>
                     </tr>
+                    {% if linked.length %}
+                      <tr data-contribution-row class="movement-contribution-row{% if loop.first %} movement-contribution-leading{% endif %}">
+                        <td colspan="2">
+                          <details class="movement-contributions">
+                            <summary>View {{ linked.length }} {% if linked.length == 1 %}post{% else %}posts{% endif %}<span class="movement-sr-only"> by @{{ leader.author | escape }}</span></summary>
+                            <ul class="movement-evidence-list">
+                              {% for post in linked %}{{ contribution(post, creators.postDetails[post.id]) }}{% endfor %}
+                            </ul>
+                          </details>
+                        </td>
+                      </tr>
+                    {% endif %}
                   {% endif %}{% endfor %}
                 </tbody>
               </table>
             </div>
           {% else %}
             <div class="movement-ranking-empty">
-              <h4>No saved ranking for this period.</h4>
-              <p>Choose another period or read the posts below.</p>
+              {% if viewGains and coverage.available %}
+                <h4>No view gains recorded in this window.</h4>
+                <p>A post’s first view count establishes a baseline. A higher reading within the same window can contribute gains.</p>
+              {% else %}
+                <h4>{% if viewGains %}No saved checks for this window.{% else %}No saved ranking for this period.{% endif %}</h4>
+                <p>Choose another period or read the posts below.</p>
+              {% endif %}
             </div>
           {% endif %}
         </section>
@@ -62,4 +123,24 @@
         </div>
       </div>
     </div>
+  </div>
+
+  {% if viewGains and creators.topPosts24h and creators.postDetails %}
+    {% set topPosts = [] %}
+    {% for post in creators.topPosts24h %}
+      {% set source = creators.postDetails[post.id] %}
+      {% if source.url and source.url.slice(0, 14) == 'https://x.com/' %}{% set topPosts = topPosts.concat([post]) %}{% endif %}
+    {% endfor %}
+    {% if topPosts.length %}
+      <section class="movement-gaining-posts" aria-labelledby="posts-gaining-title">
+        <header class="movement-gaining-heading">
+          <h2 id="posts-gaining-title">Posts gaining views</h2>
+          <p>Highest observed gains in the 24-hour window.</p>
+        </header>
+        <ol class="movement-evidence-list">
+          {% for post in topPosts %}{{ contribution(post, creators.postDetails[post.id]) }}{% endfor %}
+        </ol>
+      </section>
+    {% endif %}
+  {% endif %}
 </section>

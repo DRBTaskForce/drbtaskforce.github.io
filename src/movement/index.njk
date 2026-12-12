@@ -10,40 +10,58 @@ xPosts: true
 {% from "data-freshness.njk" import freshness %}
 
 
-{% macro postCard(post, rank) %}
-<article class="movement-post x-post" data-x-url="{{ post.url | escape }}" aria-label="Post by @{{ post.authorUsername | escape }}">
-  <div class="x-post-mount"></div>
-  <div class="x-post-fallback">
-    <div class="movement-post-author">
-      <span class="leader-portrait" aria-hidden="true"><span>{{ post.authorUsername | truncate(2, true, '') | upper | escape }}</span>{% if post.authorAvatar %}<img src="{{ post.authorAvatar | escape }}" alt="" width="40" height="40" loading="lazy">{% endif %}</span>
-      <div class="movement-author-name"><h3>{{ post.authorName | escape }}</h3><span>@{{ post.authorUsername | escape }}</span></div>
-      <span class="x-post-mark" aria-label="X">𝕏</span>
+{% macro postCard(post) %}
+<article class="feed-card">
+  <header class="movement-post-author">
+    <span class="leader-portrait" aria-hidden="true"><span>{{ post.authorUsername | truncate(2, true, '') | upper | escape }}</span>{% if post.authorAvatar %}<img src="{{ post.authorAvatar | escape }}" alt="" width="40" height="40" loading="lazy">{% endif %}</span>
+    <div class="movement-author-name">
+      <h3>{{ post.authorName | escape }}</h3>
+      <span>@{{ post.authorUsername | escape }}</span>
     </div>
-    <p class="movement-post-text">{{ post.text | escape }}</p>
-    <time class="movement-post-date" datetime="{{ post.createdAt | escape }}" data-post-date>{{ post.createdAt | formatDate }}</time>
-    <div class="movement-post-footer"><span class="x-saved-note">Saved post · preview unavailable</span><a href="{{ post.url | escape }}" target="_blank" rel="noopener noreferrer" class="text-link">Read on X →</a></div>
+  </header>
+  <p class="movement-post-text">{{ post.text | escape }}</p>
+  <p class="feed-meta"><time datetime="{{ post.createdAt | escape }}">{{ post.createdAt | formatDate }}</time>{% if post.engagement is number %} <span>· {{ post.engagement }} {% if post.engagement == 1 %}reaction{% else %}reactions{% endif %}</span>{% endif %}</p>
+  <div class="feed-links">
+    {% set postTime = post.createdAt | unixSeconds %}
+    {% if postTime and post.id %}<a class="text-link" href="/market/?at={{ postTime }}&amp;post={{ post.id | urlencode }}">View on chart</a>{% endif %}
+    <a href="{{ post.url | escape }}" target="_blank" rel="noopener noreferrer" class="text-link" aria-label="Read this post by @{{ post.authorUsername | escape }} on X">Read on X</a>
+    <details class="feed-preview" data-x-url="{{ post.url | escape }}" hidden>
+      <summary>X preview</summary>
+      <p role="status" class="feed-preview-status"></p>
+      <div class="x-post-mount"></div>
+    </details>
   </div>
 </article>
 {% endmacro %}
+
+{% macro windowTime(stamp) -%}
+<time datetime="{{ stamp | escape }}">{{ stamp | formatDate }}, {{ stamp.slice(11, 16) }} UTC</time>
+{%- endmacro %}
 
 <div class="wrap movement-page">
   {% include "community-leaderboard.njk" %}
 
   <section class="section movement-posts-section" id="movement-posts" aria-labelledby="movement-posts-title">
-    <div class="section-top">
-      <div>
-        <p class="eyebrow">From the X feed</p>
-        <h2 id="movement-posts-title">Grok has money.</h2>
-      </div>
+    <div class="feed-heading">
+      <h2 id="movement-posts-title">Community posts.</h2>
+      {% if movement.posts.length %}<p>Ranked by reactions on X.</p>{% endif %}
     </div>
-    <p class="movement-snapshot">Posts saved {% if movement.lastUpdated %}<time datetime="{{ movement.lastUpdated }}" data-snapshot>{{ movement.lastUpdated | formatDate }}</time>{% else %}<span>date unavailable</span>{% endif %}. Updated daily at 02:00 UTC.</p>
-    {{ freshness('posts', dataStatus.sources.posts) }}
+    <div class="feed-freshness">
+      <p>Saved {% if movement.lastUpdated %}<time datetime="{{ movement.lastUpdated }}" data-snapshot>{{ movement.lastUpdated | formatDate }}, {{ movement.lastUpdated.slice(11, 16) }} UTC</time>{% else %}date unavailable{% endif %}</p>
+      {{ freshness('posts', dataStatus.sources.posts) }}
+    </div>
     {% if movement.posts.length %}
-      <div class="movement-post-grid">
-        {% for post in movement.posts %}
-          {{ postCard(post, loop.index) }}
-        {% endfor %}
+      <div class="movement-feed-list">
+        {% for post in movement.posts %}{% if loop.index <= 4 %}{{ postCard(post) }}{% endif %}{% endfor %}
       </div>
+      {% if movement.posts.length > 4 %}
+        <details class="more-feed-posts">
+          <summary><span class="feed-closed">Show {{ movement.posts.length - 4 }} more posts</span><span class="feed-open">Show fewer posts</span></summary>
+          <div class="movement-feed-list">
+            {% for post in movement.posts %}{% if loop.index > 4 %}{{ postCard(post) }}{% endif %}{% endfor %}
+          </div>
+        </details>
+      {% endif %}
     {% else %}
       <div class="data-panel movement-empty">
         <h3>No saved posts available.</h3>
@@ -53,20 +71,35 @@ xPosts: true
   </section>
 
   {% set savedCreators = attention | default({}) %}
+  {% set viewGains = savedCreators.observedViewGains %}
+  {% set dailyLabel = '24 hours' if viewGains else 'Daily' %}
   <details class="movement-method" id="movement-method">
     <summary>About the rankings and posts</summary>
-    <p class="movement-collection-note">Rankings use collected X posts. Some posts may be missing, and older history is not backfilled.</p>
+    <p class="movement-collection-note">Rankings use the X posts we collected. Search results and view readings can be incomplete.</p>
+    <p>Period totals include contributing accounts beyond the 15 shown. Partial history covers the recorded dates.</p>
     <dl class="movement-coverage">
-      {% for period, label in [['daily', '24 hours'], ['weekly', '7 days'], ['monthly', '30 days']] %}
+      {% for period, label in [['daily', dailyLabel], ['weekly', '7 days'], ['monthly', '30 days']] %}
         {% set coverage = savedCreators.periods[period] %}
-        <div><dt>{{ label }}</dt><dd>{% if coverage.available %}{{ coverage.startDate | formatDate }} – {{ coverage.endDate | formatDate }} · {{ coverage.coveredDays }} of {{ coverage.expectedDays }} days recorded{% if not coverage.complete %} · Partial history{% endif %}{% if coverage.searchCoverage == 'gap' %} · Search gaps recorded{% elif coverage.searchCoverage == 'unknown' %} · Search continuity unknown{% endif %}{% else %}Comparable history unavailable{% endif %}</dd></div>
+        <div>
+          <dt>{{ label }}</dt>
+          <dd>{% if coverage.available %}
+            {% if viewGains and coverage.windowStart and coverage.windowEnd %}{{ windowTime(coverage.windowStart) }} – {{ windowTime(coverage.windowEnd) }} · {% elif coverage.startDate and coverage.endDate %}{{ coverage.startDate | formatDate }} – {{ coverage.endDate | formatDate }} · {% endif %}
+            {{ coverage.coveredDays }} of {{ coverage.expectedDays }} {% if viewGains %}days with saved checks{% else %}days recorded{% endif %}{% if not coverage.complete %} · Partial history{% endif %}{% if coverage.searchCoverage == 'gap' %} · Search gaps recorded{% elif coverage.searchCoverage == 'unknown' %} · Search continuity unknown{% endif %}
+          {% else %}Comparable history unavailable{% endif %}</dd>
+        </div>
       {% endfor %}
     </dl>
     {% if savedCreators.collection.windowStart %}<p>Latest search window: <time datetime="{{ savedCreators.collection.windowStart }}">{{ savedCreators.collection.windowStart }}</time> to <time datetime="{{ savedCreators.collection.windowEnd }}">{{ savedCreators.collection.windowEnd }}</time> (UTC).{% if savedCreators.collection.gapSeconds > 0 %} There were {{ savedCreators.collection.gapSeconds }} seconds between this search window and the previous saved window.{% endif %}</p>{% endif %}
-    <p>Impressions are X’s saved cumulative counts for collected posts, not unique people or views earned only within the selected period. Posts stay assigned to their first collection date; a later metrics check can revise that date’s totals.</p>
-    <p>A post qualifies with at least five reactions: likes, reposts, replies, and quotes combined. Qualifying impressions are added by account, then ranked from highest to lowest. Follower counts do not affect rank. These figures measure attention on X; they do not establish token ownership.</p>
-    <p>Each period displays up to 15 accounts. Share = account impressions ÷ all qualifying impressions × 100, rounded to one decimal. The displayed shares may total less than 100%.</p>
-    <p>The 7-day and 30-day rankings combine available daily snapshots in their respective UTC date windows, ending at the same collection date. Missing dates are not filled with older data. Recorded dates describe available history, not complete coverage of every post on X.</p>
-    <p>Top posts come from the 24 hours before their saved snapshot and are ranked by likes + reposts + replies + quotes. The feed follows “Grok has money”, $DRB, and DebtReliefBot. These are the authors’ own views.</p>
+    {% if viewGains %}
+      <p>Posts qualify when their own text mentions $DRB, DebtReliefBot, or the token’s Base contract address. This includes eligible quote posts and replies. Pure reposts are excluded.</p>
+      <p>A post’s first view count establishes a baseline. Overlapping searches can pick up the same post again. A dedicated follow-up can happen once within two or three days of publication. View counts can include repeat views.</p>
+      <p>Gains count only when both readings fall inside the selected window, which ends at the saved time shown above (UTC). We measure new highs so a drop and recovery in the count cannot repeat a gain. Views between readings that cross the start of a window are left out because their timing is unknown.</p>
+      <p>An account’s post count includes each distinct post that contributed gains to the selected window. Rankings show up to 15 accounts. Share is the account’s percentage of all measured gains in that window.</p>
+    {% else %}
+      <p>These saved rankings use X’s cumulative impressions at collection, sometimes revised after a follow-up. Earlier saved rankings may include pure reposts. Each post counts toward the day we first recorded it. Impression counts can include repeat views and views accumulated before the selected period.</p>
+      <p>Posts qualified with five or more combined likes, reposts, replies and quotes. Each period shows up to 15 accounts ranked by qualifying impressions. Share is calculated against all qualifying impressions and rounded to one decimal.</p>
+      <p>The 7-day and 30-day rankings combine available snapshots for those days (UTC). Days with saved checks describe available history.</p>
+    {% endif %}
+    <p>Top posts come from the 24 hours before their saved snapshot and are ranked by likes + reposts + replies + quotes. The feed searches for “Grok has money”, $DRB, DebtReliefBot, and the token’s Base contract address. These are the authors’ own views.</p>
   </details>
 </div>

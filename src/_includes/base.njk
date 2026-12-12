@@ -47,11 +47,12 @@
     <div class="header-inner wrap">
       <a class="brand brand-taskforce" href="/" aria-label="DRB Task Force home"><img src="/assets/images/taskforce-logo.png" width="38" height="38" alt=""><span>DRB Task Force</span></a>
       <nav class="site-menu" id="site-menu" aria-label="Main navigation">
-        <a href="{% if secondary %}/origin/{% else %}/#origin{% endif %}" {% if page.url == '/origin/' %}aria-current="page"{% endif %}>The origin</a>
-        <a href="/token/" {% if page.url == '/token/' %}aria-current="page"{% endif %}>The token</a>
-        <a href="/community/" {% if page.url == '/community/' %}aria-current="page"{% endif %}>The Community</a>
-        <a href="/wallet/" {% if page.url == '/wallet/' %}aria-current="page"{% endif %}>Wallet</a>
+        <a href="/origin/" {% if page.url == '/origin/' %}aria-current="page"{% endif %}>Origin</a>
+        <a href="/market/" {% if page.url == '/market/' %}aria-current="page"{% endif %}>Market</a>
+        <a href="/community/" {% if page.url == '/community/' %}aria-current="page"{% endif %}>Holders</a>
         <a href="/movement/" {% if page.url == '/movement/' %}aria-current="page"{% endif %}>Movement</a>
+        <a href="/wallet/" {% if page.url == '/wallet/' %}aria-current="page"{% endif %}>Wallet</a>
+        <a href="/token/" {% if page.url == '/token/' %}aria-current="page"{% endif %}>Token</a>
         <a class="menu-telegram" href="https://t.me/+J2c-wexHmCJmOThl" target="_blank" rel="noopener noreferrer">Telegram</a>
       </nav>
       <div class="header-actions"><a class="brand brand-token" href="/token/" aria-label="DebtReliefBot, $DRB token">{{ smile('header-smile') }}<span>$DRB</span></a><a class="button" href="https://t.me/+J2c-wexHmCJmOThl" target="_blank" rel="noopener noreferrer">Telegram</a><button class="menu-toggle" type="button" aria-controls="site-menu" aria-expanded="false">Menu</button></div>

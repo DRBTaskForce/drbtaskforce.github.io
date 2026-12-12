@@ -82,7 +82,7 @@ pageScript: wallet
         <p class="eyebrow">Cumulative WETH received</p>
         <p class="wallet-detail-value">{{ homeWallet.wethReceived }} WETH</p>
         <p class="wallet-note">{{ homeWallet.receiptsCount }} incoming transfers in the saved record{% if homeWallet.receiptsAsOf %} · {{ homeWallet.receiptsAsOf }}{% endif %}</p>
-        {{ freshness('receipts', dataStatus.sources.receipts) }}
+        {{ freshness('receipts', dataStatus.sources.receipts, dataStatus.generatedAt) }}
       </div>
     </div>
   </section>

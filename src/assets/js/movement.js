@@ -36,6 +36,7 @@
   const range = attention.querySelector('#lb-range');
   const previous = attention.querySelector('#lb-previous');
   const next = attention.querySelector('#lb-next');
+  const siteHeader = document.querySelector('.site-header');
   const pageSize = 10;
   let currentPeriod = 'daily';
   let currentPage = 1;
@@ -65,7 +66,14 @@
     }
   }
 
-  function renderPage({ save = false, focusList = false } = {}) {
+  function scrollOffset() {
+    const headerHeight = siteHeader?.getBoundingClientRect().height || 0;
+    const controlsHeight = getComputedStyle(periodControls).position === 'sticky'
+      ? periodControls.getBoundingClientRect().height : 0;
+    return headerHeight + controlsHeight + 20;
+  }
+
+  function renderPage({ save = false, focusList = false, scrollToStart = false } = {}) {
     const rows = rowsByPeriod.get(currentPeriod) || [];
     const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
     currentPage = Math.min(Math.max(1, currentPage), totalPages);
@@ -74,7 +82,11 @@
       button.setAttribute('aria-pressed', String(button.dataset.period === currentPeriod));
     });
     const start = (currentPage - 1) * pageSize;
-    rows.forEach((row, index) => { row.hidden = index < start || index >= start + pageSize; });
+    rows.forEach((row, index) => {
+      row.hidden = index < start || index >= start + pageSize;
+      const evidence = row.nextElementSibling;
+      if (evidence?.hasAttribute('data-contribution-row')) evidence.hidden = row.hidden;
+    });
     previous.disabled = currentPage === 1;
     next.disabled = currentPage === totalPages;
     const label = panels.get(currentPeriod).querySelector('h3').textContent;
@@ -82,21 +94,25 @@
       ? `${label}: ${start + 1}–${Math.min(start + pageSize, rows.length)} of ${rows.length} authors · Page ${currentPage} of ${totalPages}`
       : `${label}: no saved authors`;
     if (save) saveLocation();
-    if (focusList) {
-      const list = panels.get(currentPeriod).querySelector('.movement-ranking-scroll');
-      if (list) {
-        list.focus({ preventScroll: true });
-        // A shorter page moves the rows above the old paging-button position.
-        const headerHeight = document.querySelector('.site-header')?.getBoundingClientRect().height || 0;
-        window.scrollTo({ top: window.scrollY + list.getBoundingClientRect().top - headerHeight - 24, behavior: 'instant' });
-      }
+    if (focusList || scrollToStart) {
+      const panel = panels.get(currentPeriod);
+      const list = panel.querySelector('.movement-ranking-scroll');
+      if (focusList && list) list.focus({ preventScroll: true });
+      const startOfResults = list || panel;
+      window.scrollTo({
+        top: window.scrollY + startOfResults.getBoundingClientRect().top - scrollOffset(),
+        behavior: 'instant',
+      });
     }
   }
 
   periodButtons.forEach(button => listen(button, 'click', () => {
+    const placement = getComputedStyle(periodControls);
+    const isStuck = placement.position === 'sticky' &&
+      periodControls.getBoundingClientRect().top <= parseFloat(placement.top) + 1;
     currentPeriod = button.dataset.period;
     currentPage = 1;
-    renderPage({ save: true });
+    renderPage({ save: true, scrollToStart: isStuck });
   }));
   listen(previous, 'click', () => {
     currentPage -= 1;
@@ -111,6 +127,19 @@
     renderPage({});
   });
   attention.classList.add('is-enhanced');
+  if (siteHeader) {
+    const syncHeaderHeight = () => attention.style.setProperty(
+      '--movement-header-height', `${siteHeader.getBoundingClientRect().height}px`,
+    );
+    syncHeaderHeight();
+    if ('ResizeObserver' in window) {
+      const headerObserver = new ResizeObserver(syncHeaderHeight);
+      headerObserver.observe(siteHeader);
+      removers.push(() => headerObserver.disconnect());
+    } else {
+      listen(window, 'resize', syncHeaderHeight);
+    }
+  }
   periodControls.hidden = false;
   paging.hidden = false;
   readLocation();

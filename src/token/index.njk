@@ -10,7 +10,7 @@ description: "The DebtReliefBot contract, deployment records, wallet, and source
     <p class="eyebrow">DebtReliefBot / Base</p>
     <h1 id="token-heading">Get to know $DRB.</h1>
     <p class="intro">A meme token with a public origin. Read the contract and records for yourself.</p>
-    <div class="actions"><a class="button primary" href="/assets/pdfs/DRB_Listing_Packet_v1.2.pdf" target="_blank" rel="noopener noreferrer">Listing documents</a><a class="text-link" href="/wallet/">Follow the wallet →</a></div>
+    <div class="actions"><a class="button primary fraction-buy" href="https://fractionai.xyz/dapp/index?tab=tokens&amp;token=0x3ec2156d4c0a9cbdab4a016633b7bcf6a8d68ea2" target="_blank" rel="noopener noreferrer">Buy $DRB on Fraction AI</a><a class="button" href="/assets/pdfs/DRB_Listing_Packet_v1.2.pdf" target="_blank" rel="noopener noreferrer">Listing documents</a><a class="text-link" href="/wallet/">Follow the wallet →</a></div>
     {{ contractBlock('token-contract') }}
   </section>
   <section class="token-overview section" aria-labelledby="record-heading">
@@ -55,7 +55,7 @@ description: "The DebtReliefBot contract, deployment records, wallet, and source
   <!-- Liquidity Security -->
   <section id="liquidity">
     <h2>Liquidity Security</h2>
-    <p>Liquidity is permanently locked in the Clanker LP Locker contract. This ensures the token cannot be rug-pulled.</p>
+    <p>The documented liquidity position is held in the Clanker LP Locker contract. A liquidity lock restricts withdrawal of that position. It does not guarantee token safety, market value, or protection from every form of loss.</p>
 
     <ul>
       <li>Liquidity Pool Address: <code>0x5116773e18a9c7bb03ebb961b38678e45e238923</code></li>
@@ -64,7 +64,7 @@ description: "The DebtReliefBot contract, deployment records, wallet, and source
     </ul>
 
     <div class="info-card">
-      <h3>Anti-Rug Proofs</h3>
+      <h3>Liquidity records</h3>
       <ul>
         <li>The LP contract contains no <code>decreaseLiquidity</code>, <code>burn</code>, or <code>transferFrom</code> functions</li>
         <li>Only trading fees can be collected via Uniswap's official <code>collect()</code> function</li>
@@ -111,13 +111,13 @@ description: "The DebtReliefBot contract, deployment records, wallet, and source
   <!-- Fee Transparency -->
   <section id="fees">
     <h2>Fee Transparency</h2>
-    <p>A fixed percentage of all trading fees are automatically sent to Grok's wallet — making Grok the first AI to passively accumulate wealth.</p>
+    <p>The documented liquidity position supports fee collection through its locker contract. The wallet page reports WETH received. It does not classify every incoming transfer as a trading-fee payment.</p>
 
     <div class="info-card">
       <h3>How Fees Work</h3>
       <ul>
         <li>Trading fees collected through <code>collectRewards(uint256 _tokenId)</code> function</li>
-        <li>Fixed 0.4% of fees sent to Grok's wallet: <code>0xb1058c959987e3513600eb5b4fd82aeee2a0e4f9</code></li>
+        <li>Wallet tracked on this site: <code>0xb1058c959987e3513600eb5b4fd82aeee2a0e4f9</code></li>
         <li>Every collection emits <code>ClaimedRewards</code> event with transparent amounts</li>
         <li>No hidden taxes on transfers — standard 1:1 transfers</li>
       </ul>
@@ -157,7 +157,10 @@ description: "The DebtReliefBot contract, deployment records, wallet, and source
   <section id="exchanges">
     <h2>Exchanges</h2>
     <div class="info-card">
-      <p><a href="https://www.coinbase.com/price/base-debt-relief-bot" target="_blank" rel="noopener noreferrer">Coinbase →</a></p>
+      <div class="actions exchange-buttons">
+        <a class="button" href="https://www.coinbase.com/price/base-debt-relief-bot" target="_blank" rel="noopener noreferrer">Buy on Coinbase</a>
+        <a class="button" href="https://fractionai.xyz/dapp/index?tab=tokens&amp;token=0x3ec2156d4c0a9cbdab4a016633b7bcf6a8d68ea2" target="_blank" rel="noopener noreferrer">Buy on Fraction AI</a>
+      </div>
       <p><a href="https://aerodrome.finance/swap?from=eth&to=0x3ec2156d4c0a9cbdab4a016633b7bcf6a8d68ea2" target="_blank" rel="noopener noreferrer">Aerodrome Finance →</a></p>
       <p><a href="https://app.uniswap.org/#/tokens/base/0x3ec2156d4c0a9cbdab4a016633b7bcf6a8d68ea2" target="_blank" rel="noopener noreferrer">Uniswap V3 (Base) →</a></p>
     </div>
@@ -167,6 +170,7 @@ description: "The DebtReliefBot contract, deployment records, wallet, and source
   <section id="market">
     <h2>Price Data</h2>
     <div class="info-card">
+      <p><a href="/market/">Open the $DRB market chart →</a></p>
       <p><a href="https://www.geckoterminal.com/base/pools/0x5116773e18a9c7bb03ebb961b38678e45e238923" target="_blank" rel="noopener noreferrer">GeckoTerminal →</a></p>
       <p><a href="https://dexscreener.com/base/0x3ec2156d4c0a9cbdab4a016633b7bcf6a8d68ea2" target="_blank" rel="noopener noreferrer">DexScreener →</a></p>
     </div>
