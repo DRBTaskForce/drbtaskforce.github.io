@@ -4739,29 +4739,29 @@
       "drbPrice": 0.00007271,
       "ethPrice": 1442.51,
       "usd": 408849.6
-    }
-  ],
-  "walletValueLast30Days": [
+    },
     {
-      "date": "2026-11-12",
-      "observedAt": "2026-11-12T18:22:21.839Z",
-      "blockNumber": 56586830,
-      "blockHash": "0x0ac1c33a1e02338e49694b45844427caee14a699740fe56b099e76a91f098996",
+      "date": "2026-12-12",
+      "observedAt": "2026-12-12T14:52:44.432Z",
+      "blockNumber": 69483943,
+      "blockHash": "0x0b8686140e05ba80f8d7c97833d97c3dd85c9ef95552adb0a627e8a8efae8c87",
       "source": "Base RPC",
       "rawBalances": {
-        "drb": "668509286555963775244323892",
-        "weth": "159899159911449023702",
+        "drb": "872328326288956382581137465",
+        "weth": "161903405399941027699",
         "usdc": "88826013903",
         "eth": "16047018487071844138"
       },
-      "drb": 668509286.5559638,
-      "weth": 159.89915991144903,
+      "drb": 872328326.2889564,
+      "weth": 161.90340539994102,
       "usdc": 88826.013903,
       "eth": 16.047018487071846,
-      "drbPrice": 0.00007399,
-      "ethPrice": 2015.68,
-      "usd": 492940.21
-    },
+      "drbPrice": 0.00007743,
+      "ethPrice": 1473.68,
+      "usd": 418612.38
+    }
+  ],
+  "walletValueLast30Days": [
     {
       "date": "2026-11-13",
       "observedAt": "2026-11-13T21:26:41.241Z",
@@ -5301,31 +5301,51 @@
       "drbPrice": 0.00007271,
       "ethPrice": 1442.51,
       "usd": 408849.6
+    },
+    {
+      "date": "2026-12-12",
+      "observedAt": "2026-12-12T14:52:44.432Z",
+      "blockNumber": 69483943,
+      "blockHash": "0x0b8686140e05ba80f8d7c97833d97c3dd85c9ef95552adb0a627e8a8efae8c87",
+      "source": "Base RPC",
+      "rawBalances": {
+        "drb": "872328326288956382581137465",
+        "weth": "161903405399941027699",
+        "usdc": "88826013903",
+        "eth": "16047018487071844138"
+      },
+      "drb": 872328326.2889564,
+      "weth": 161.90340539994102,
+      "usdc": 88826.013903,
+      "eth": 16.047018487071846,
+      "drbPrice": 0.00007743,
+      "ethPrice": 1473.68,
+      "usd": 418612.38
     }
   ],
   "currentSnapshot": {
-    "date": "2026-12-11",
-    "observedAt": "2026-12-11T22:02:08.240Z",
-    "blockNumber": 69180762,
-    "blockHash": "0x5a3eca0db7541330c410006af2031e246c2c4cd23dcfe1be03213b946f667b2f",
+    "date": "2026-12-12",
+    "observedAt": "2026-12-12T14:52:44.432Z",
+    "blockNumber": 69483943,
+    "blockHash": "0x0b8686140e05ba80f8d7c97833d97c3dd85c9ef95552adb0a627e8a8efae8c87",
     "source": "Base RPC",
     "rawBalances": {
-      "drb": "871890992568938258099638011",
-      "weth": "161857044336373828227",
+      "drb": "872328326288956382581137465",
+      "weth": "161903405399941027699",
       "usdc": "88826013903",
       "eth": "16047018487071844138"
     },
-    "drb": 871890992.5689383,
-    "weth": 161.85704433637383,
+    "drb": 872328326.2889564,
+    "weth": 161.90340539994102,
     "usdc": 88826.013903,
     "eth": 16.047018487071846,
-    "drbPrice": 0.00007271,
-    "ethPrice": 1442.51,
-    "usd": 408849.6
+    "drbPrice": 0.00007743,
+    "ethPrice": 1473.68,
+    "usd": 418612.38
   },
   "historyStatus": {
     "state": "pending",
-    "checkedAt": "2026-12-11T22:02:08.289Z",
+    "checkedAt": "2026-12-12T14:52:44.479Z",
     "reason": "Blockscout null HTTP 403: history access denied. Saved history has been retained."
   }
 }

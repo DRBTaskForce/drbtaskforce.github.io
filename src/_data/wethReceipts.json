@@ -10,9 +10,9 @@
   "boundary": [
     "[\"0xb116bdd7a6f37ba7a7dcd484e1b3da45e3f1fde1e417c0648fd21fb0ddb4f318\",\"37\",69389177,\"0xaba3e8fa7a2996386c6399896eebdf8c7002317760aac4130fb516d1ce7e0fd3\",\"0x5ec4f99f342038c67a312a166ff56e6d70383d86\",\"0xb1058c959987e3513600eb5b4fd82aeee2a0e4f9\",\"46361063567199472\"]"
   ],
-  "queriedThroughBlock": 69428216,
-  "blockHash": "0xd661f3b96bb86be58ed8312666aaebf93e60bf110dd9329e4a98d26cc26cc9d5",
-  "observedAt": "2026-12-12T11:46:58.000Z",
+  "queriedThroughBlock": 69478136,
+  "blockHash": "0xaf65b165dfc2b8a60d0eef79212ba961b25bc4d797b0881f3a1a336737e4ea66",
+  "observedAt": "2026-12-12T14:33:22.000Z",
   "source": "Base RPC WETH Transfer logs; continued from validated receipts checkpoint",
   "reconciliation": {
     "auditSha256": "18857a14c887d57c4bb4aa5021d38bd61111b8bf4713ce65aab697bd55fdc68a",
